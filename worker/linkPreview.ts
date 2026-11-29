@@ -95,9 +95,51 @@ async function fetchPublicPage(target: URL, signal: AbortSignal): Promise<{ resp
   throw new Error("Too many redirects");
 }
 
+function youtubeVideoId(url: URL): string | null {
+  const host = url.hostname.toLowerCase().replace(/^www\./, "");
+  let id = "";
+  if (host === "youtu.be") {
+    id = url.pathname.split("/").filter(Boolean)[0] ?? "";
+  } else if (host === "youtube.com" || host === "m.youtube.com" || host === "music.youtube.com" || host === "youtube-nocookie.com") {
+    const parts = url.pathname.split("/").filter(Boolean);
+    if (parts[0] === "watch") id = url.searchParams.get("v") ?? "";
+    else if (["shorts", "live", "embed", "v"].includes(parts[0] ?? "")) id = parts[1] ?? "";
+  } else {
+    return null;
+  }
+  return /^[A-Za-z0-9_-]{6,32}$/.test(id) ? id : null;
+}
+
+async function youtubePreview(target: URL, videoId: string, signal: AbortSignal): Promise<Response> {
+  const fallbackImage = `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`;
+  let title = "";
+  let description = "";
+  let image = fallbackImage;
+  try {
+    const oembedUrl = `https://www.youtube.com/oembed?url=${encodeURIComponent(`https://www.youtube.com/watch?v=${videoId}`)}&format=json`;
+    const res = await fetch(oembedUrl, { headers: { Accept: "application/json" }, signal });
+    if (res.ok) {
+      const data = await res.json() as { title?: unknown; author_name?: unknown; thumbnail_url?: unknown };
+      if (typeof data.title === "string") title = data.title.trim();
+      if (typeof data.author_name === "string") description = data.author_name.trim();
+      if (typeof data.thumbnail_url === "string") {
+        image = publicWebUrl(data.thumbnail_url)?.toString() || fallbackImage;
+      }
+    }
+  } catch { /* Fall back to the deterministic YouTube thumbnail URL when oEmbed is unavailable. */ }
+  return Response.json({
+    title: title.slice(0, 300) || target.hostname,
+    description: description.slice(0, 500),
+    image,
+    hostname: target.hostname,
+  }, { headers: { "Cache-Control": "private, max-age=3600" } });
+}
+
 export async function linkPreview(request: Request): Promise<Response> {
   const target = publicWebUrl(new URL(request.url).searchParams.get("url") ?? "");
   if (!target) return Response.json({ error: "The URL is invalid." }, { status: 400 });
+  const ytId = youtubeVideoId(target);
+  if (ytId) return youtubePreview(target, ytId, AbortSignal.timeout(9000));
   try {
     const { response, url } = await fetchPublicPage(target, AbortSignal.timeout(9000));
     if (!response.ok || !/^(text\/html|application\/xhtml\+xml)\b/i.test(response.headers.get("Content-Type") ?? "")) {
