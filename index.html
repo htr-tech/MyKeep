@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#e5534b" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="MyKeep" />
+    <link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials" />
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <title>MyKeep</title>
+    <script>
+      // Apply the saved theme before paint to avoid a flash of the wrong colors.
+      (function () {
+        try {
+          var theme = localStorage.getItem("mykeep.theme");
+          if (theme !== "light" && theme !== "dark" && theme !== "system") {
+            theme = localStorage.getItem("mykeep.darkMode") === "true" ? "dark" : "system";
+          }
+          document.documentElement.dataset.theme = theme === "system"
+            ? (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light")
+            : theme;
+          var accent = localStorage.getItem("mykeep.accent");
+          document.documentElement.dataset.accent = (accent === "green" || accent === "blue" || accent === "purple" || accent === "amber" || accent === "rose") ? accent : "rose";
+        } catch (error) {
+          document.documentElement.dataset.theme = "light";
+        }
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
