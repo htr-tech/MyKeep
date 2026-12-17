@@ -67,7 +67,7 @@ h1 { margin: 0; font-size: 1.12rem; font-weight: 700; letter-spacing: -.01em; }
 .sidebar-nav button.selected { background: var(--accent-soft); color: var(--accent-soft-text); font-weight: 700; }
 .sidebar-labels { margin-top: 16px; }
 .sidebar-labels h2 { margin: 0 0 6px; padding: 0 10px; color: #777; font-size: .78rem; font-weight: 600; }
-.label-group-heading { padding: 8px 5px 4px; font-size: .85rem; font-weight: 600; overflow-wrap: anywhere; }
+.label-group-heading { padding: 8px 10px 4px; font-size: .85rem; font-weight: 600; overflow-wrap: anywhere; }
 .label-group-children { padding-left: 14px; display: grid; gap: 2px; }
 .label-group-divider { width: 100%; border: 0; border-top: 1px solid #cecec8; margin: 8px 0; }
 .sidebar-nav .label-group-toggle { font-weight: 600; }
