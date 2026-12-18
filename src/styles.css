@@ -55,7 +55,7 @@ h1 { margin: 0; font-size: 1.12rem; font-weight: 700; letter-spacing: -.01em; }
 .settings-dropdown { position: absolute; right: 0; top: calc(100% + 6px); z-index: 9; width: 170px; padding: 6px; border: 1px solid #dddcd5; border-radius: 10px; background: white; box-shadow: 0 8px 24px #0002; }
 .settings-dropdown button { display: block; width: 100%; padding: 10px 12px; border: 0; border-radius: 7px; background: transparent; color: inherit; text-align: left; }
 .settings-dropdown button:hover:not(:disabled) { background: #f1f1ed; }
-.app-layout { display: flex; align-items: flex-start; gap: 18px; padding-top: 14px; }
+.app-layout { display: flex; align-items: flex-start; gap: 20px; padding-top: 14px; }
 .sidebar { position: sticky; top: calc(var(--topbar-height) + 14px); flex: 0 0 196px; max-height: calc(100dvh - var(--topbar-height) - 28px); overflow-y: auto; }
 .sidebar-title { display: none; }
 .sidebar-nav { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; }
