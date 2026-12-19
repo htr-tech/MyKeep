@@ -102,6 +102,7 @@ type RefreshSeconds = typeof REFRESH_SECONDS[number];
 const SORT_SETTING = "mykeep.sortOrder";
 const LAYOUT_SETTING = "mykeep.layout";
 type NoteLayout = "grid" | "list";
+const SIDEBAR_SETTING = "mykeep.sidebarCollapsed";
 const LAST_BACKUP_SETTING = "mykeep.lastBackup";
 type LastBackup = { at: string; notes: number; attachmentsFailed: number; method: "file" | "download" };
 function savedLastBackup(): LastBackup | null {
@@ -447,6 +448,14 @@ function MyKeep() {
   }, [expandedGroups]);
   const [counts, setCounts] = useState<SidebarCounts | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(() => savedSetting(SIDEBAR_SETTING, false));
+  function toggleSidebar() {
+    setSidebarCollapsed((collapsed) => {
+      const next = !collapsed;
+      try { window.localStorage.setItem(SIDEBAR_SETTING, String(next)); } catch { /* In-memory toggle still works. */ }
+      return next;
+    });
+  }
   const [notes, setNotes] = useState<Note[]>([]);
   const [hasMore, setHasMore] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -2036,7 +2045,7 @@ function MyKeep() {
   }
 
   return (
-    <main className={`app${selecting ? " selecting" : ""}`}>
+    <main className={`app${selecting ? " selecting" : ""}`} data-sidebar={sidebarCollapsed ? "collapsed" : "expanded"}>
       <header className="topbar">
         <div className="brand">
           <button type="button" className="menu-toggle" aria-label={t("Open menu")} aria-controls="sidebar" aria-expanded={menuOpen} onClick={() => setMenuOpen(true)}><Menu size={20} strokeWidth={2} /></button>
