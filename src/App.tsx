@@ -2118,6 +2118,11 @@ function MyKeep() {
               <button type="button" onClick={openLabelManager}><SettingsIcon />{t("Manage labels")}</button>
             </nav>
           </div>
+          <div className="sidebar-footer">
+            <button type="button" className="sidebar-collapse-toggle" aria-label={sidebarCollapsed ? t("Expand sidebar") : t("Collapse sidebar")} aria-expanded={!sidebarCollapsed} onClick={toggleSidebar}>
+              <ChevronLeft size={17} strokeWidth={2} aria-hidden="true" /><span className="sidebar-footer-text">{sidebarCollapsed ? t("Expand sidebar") : t("Collapse sidebar")}</span><kbd className="sidebar-kbd">\</kbd>
+            </button>
+          </div>
         </aside>
         <div className="main-content" ref={mainContentRef}>
       {(pullDistance > 0 || pullRefreshing) && <div className="pull-indicator" role="status" style={{ height: pullRefreshing ? 38 : Math.min(pullDistance, 80) }}><RefreshCw size={14} strokeWidth={2} /> {pullRefreshing ? t("Refreshing…") : pullDistance >= 70 ? t("Release to refresh") : t("Pull to refresh")}</div>}
