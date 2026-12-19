@@ -375,11 +375,12 @@ h2 { margin: 0; font-size: 1.05rem; }
   .card-actions { flex-wrap: wrap; gap: 2px; padding: 4px 6px 8px; }
   .card-actions button { padding: 6px 4px; font-size: .75rem; }
   .note-link { margin: 2px 10px 8px; }
-  .link-preview { margin: 4px 6px 8px; }
+  .link-preview { margin: 4px 10px 8px; }
   .link-preview img { max-height: 120px; }
   .link-preview-details { padding: 7px; }
   .link-preview-details strong { font-size: .8rem; }
   .link-preview-details > span, .link-preview-details small { font-size: .73rem; }
+  .card-created { padding: 4px 10px 2px; }
   .trash-countdown { margin: 4px 10px 0; font-size: .7rem; }
   .bulk-toolbar { left: 10px; right: 10px; padding: 8px; }
   .bulk-toolbar button { padding: 5px 8px; font-size: .8rem; }
