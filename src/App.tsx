@@ -1,9 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ChangeEvent, ClipboardEvent, DragEvent, FormEvent, ReactNode } from "react";
 import {
-  Archive, ArchiveRestore, ArrowUpDown, Check, CheckSquare, ChevronDown, ChevronLeft, ChevronRight, Eye,
+  Archive, ArchiveRestore, ArrowUpDown, Check, CheckSquare, ChevronDown, ChevronLeft, ChevronRight, Download, Eye,
   FileText, Lightbulb, Lock, Menu, Paperclip, Pencil, Pin, PinOff, Plus, RefreshCw, RotateCcw,
-  Search, Settings, Square, Tag, Trash2, X,
+  Search, Settings, Square, Tag, Trash2, Upload, X,
 } from "lucide-react";
 import { backupFileName } from "./backupFileName";
 import type { BackupProgress, BackupResult } from "./exportBackup";
@@ -501,7 +501,6 @@ function MyKeep() {
   const [exportProgress, setExportProgress] = useState<BackupProgress | null>(null);
   const [exportResult, setExportResult] = useState<BackupResult | null>(null);
   const [exportMessage, setExportMessage] = useState("");
-  const [settingsMenuOpen, setSettingsMenuOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [labelManagerOpen, setLabelManagerOpen] = useState(false);
   const [labelsToDelete, setLabelsToDelete] = useState<string[]>([]);
@@ -549,7 +548,6 @@ function MyKeep() {
   const [autoRefreshSeconds, setAutoRefreshSeconds] = useState(savedRefreshSeconds);
   const [layout, setLayout] = useState<NoteLayout>(savedLayout);
   const [previews, setPreviews] = useState<Record<string, LinkPreview | null>>({});
-  const settingsMenuRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const labelMenuRef = useRef<HTMLDivElement>(null);
   const pendingImagesRef = useRef<PendingImage[]>([]);
@@ -887,7 +885,7 @@ function MyKeep() {
   useEffect(() => {
     const content = menuOpen ? sidebarRef.current : mainContentRef.current;
     if (!content || draft || readingNote || viewerImageId || settingsOpen || labelManagerOpen || importOpen || exportOpen
-      || importing || exporting || bulkLabelsOpen || settingsMenuOpen || selecting || working || undoing) return;
+      || importing || exporting || bulkLabelsOpen || selecting || working || undoing) return;
     let start: { x: number; y: number } | null = null;
     let direction: "horizontal" | "vertical" | null = null;
     let canPull = false;
@@ -953,7 +951,7 @@ function MyKeep() {
       content.removeEventListener("touchcancel", reset);
       reset();
     };
-  }, [draft, readingNote, viewerImageId, settingsOpen, labelManagerOpen, importOpen, exportOpen, importing, exporting, bulkLabelsOpen, menuOpen, settingsMenuOpen, selecting, working, undoing]);
+  }, [draft, readingNote, viewerImageId, settingsOpen, labelManagerOpen, importOpen, exportOpen, importing, exporting, bulkLabelsOpen, menuOpen, selecting, working, undoing]);
 
   useEffect(() => {
     if (!richLinkPreview) return;
@@ -1020,22 +1018,6 @@ function MyKeep() {
       window.clearTimeout(timer);
     };
   }, [draft?.url, richLinkPreview]);
-
-  useEffect(() => {
-    if (!settingsMenuOpen) return;
-    const closeOutside = (event: MouseEvent) => {
-      if (!settingsMenuRef.current?.contains(event.target as Node)) setSettingsMenuOpen(false);
-    };
-    const closeEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setSettingsMenuOpen(false);
-    };
-    document.addEventListener("mousedown", closeOutside);
-    document.addEventListener("keydown", closeEscape);
-    return () => {
-      document.removeEventListener("mousedown", closeOutside);
-      document.removeEventListener("keydown", closeEscape);
-    };
-  }, [settingsMenuOpen]);
 
   useEffect(() => {
     if (!labelMenuOpen) return;
@@ -1304,7 +1286,6 @@ function MyKeep() {
     setSearch("");
     setSearchInput("");
     setMenuOpen(false);
-    setSettingsMenuOpen(false);
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
@@ -2003,7 +1984,6 @@ function MyKeep() {
     setDraft(null);
     setReadingNote(null);
     setSettingsOpen(false);
-    setSettingsMenuOpen(false);
     setAuthState({ checked: true, required: true, authenticated: false });
   }
 
@@ -2076,15 +2056,6 @@ function MyKeep() {
             title={selecting ? t("Exit selection") : t("Select")} aria-pressed={selecting} disabled={working || (!selecting && loading)}
             onClick={() => { if (selecting) endSelection(); else { setSelecting(true); setBulkResult(null); } }}><CheckSquare size={18} strokeWidth={1.9} /></button>
           <button type="button" className="icon-button" aria-label={t("Refresh")} title={t("Refresh")} onClick={refreshCurrent}><RefreshCw size={18} strokeWidth={1.9} /></button>
-          <div className="settings-menu-wrap" ref={settingsMenuRef}>
-            <button type="button" className="icon-button" aria-label={t("Settings menu")} title={t("Settings")} aria-expanded={settingsMenuOpen} aria-haspopup="menu" onClick={() => setSettingsMenuOpen((open) => !open)}><SettingsIcon /></button>
-            {settingsMenuOpen && <div className="settings-dropdown" role="menu">
-              <button type="button" role="menuitem" onClick={() => { setSettingsMenuOpen(false); setSettingsOpen(true); }}>{t("Settings")}</button>
-              <button type="button" role="menuitem" onClick={() => { setSettingsMenuOpen(false); setImportKind(null); setImportOpen(true); }}>{t("Import")}</button>
-              <button type="button" role="menuitem" onClick={() => { setSettingsMenuOpen(false); setExportOpen(true); void exportAll(); }} disabled={exporting || importing}>{t("Export")}</button>
-              {authState.required && <button type="button" role="menuitem" onClick={() => { setSettingsMenuOpen(false); void handleLogout(); }}>{t("Log out")}</button>}
-            </div>}
-          </div>
           {view !== "trash" && <button type="button" className="primary new-note" aria-label={t("New note")} onClick={() => openEditor()}><Plus className="new-note-icon" size={16} strokeWidth={2.2} /><span className="new-note-text"> {t("New note")}</span></button>}
         </div>
       </header>
@@ -2119,6 +2090,18 @@ function MyKeep() {
             </nav>
           </div>
           <div className="sidebar-footer">
+            {authState.required && <button type="button" aria-label={t("Log out")} onClick={() => { setMenuOpen(false); void handleLogout(); }}>
+              <Lock size={17} strokeWidth={1.9} aria-hidden="true" /><span className="sidebar-footer-text">{t("Log out")}</span>
+            </button>}
+            <button type="button" aria-label={t("Settings")} onClick={() => { setMenuOpen(false); setSettingsOpen(true); }}>
+              <SettingsIcon /><span className="sidebar-footer-text">{t("Settings")}</span><kbd className="sidebar-kbd">,</kbd>
+            </button>
+            <button type="button" aria-label={t("Import")} onClick={() => { setMenuOpen(false); setImportKind(null); setImportOpen(true); }}>
+              <Upload size={17} strokeWidth={1.9} aria-hidden="true" /><span className="sidebar-footer-text">{t("Import")}</span>
+            </button>
+            <button type="button" aria-label={t("Export")} disabled={exporting || importing} onClick={() => { setMenuOpen(false); setExportOpen(true); void exportAll(); }}>
+              <Download size={17} strokeWidth={1.9} aria-hidden="true" /><span className="sidebar-footer-text">{t("Export")}</span>
+            </button>
             <button type="button" className="sidebar-collapse-toggle" aria-label={sidebarCollapsed ? t("Expand sidebar") : t("Collapse sidebar")} aria-expanded={!sidebarCollapsed} onClick={toggleSidebar}>
               <ChevronLeft size={17} strokeWidth={2} aria-hidden="true" /><span className="sidebar-footer-text">{sidebarCollapsed ? t("Expand sidebar") : t("Collapse sidebar")}</span><kbd className="sidebar-kbd">\</kbd>
             </button>
