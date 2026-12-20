@@ -1020,6 +1020,19 @@ function MyKeep() {
   }, [draft?.url, richLinkPreview]);
 
   useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.altKey || event.ctrlKey || event.metaKey || event.repeat) return;
+      const target = event.target as HTMLElement | null;
+      if (target && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))) return;
+      if (!authReady || draft || readingNote || viewerImageId || settingsOpen || labelManagerOpen || importOpen || exportOpen || bulkLabelsOpen) return;
+      if (event.key === ",") { event.preventDefault(); setSettingsOpen(true); }
+      else if (event.key === "\\" && window.matchMedia("(min-width: 761px)").matches) { event.preventDefault(); toggleSidebar(); }
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [authReady, draft, readingNote, viewerImageId, settingsOpen, labelManagerOpen, importOpen, exportOpen, bulkLabelsOpen]);
+
+  useEffect(() => {
     if (!labelMenuOpen) return;
     const closeOutside = (event: MouseEvent) => {
       if (!labelMenuRef.current?.contains(event.target as Node)) setLabelMenuOpen(false);
