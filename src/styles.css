@@ -354,12 +354,18 @@ h2 { margin: 0; font-size: 1.05rem; }
 .danger { margin-right: auto; border: 0; border-radius: 8px; background: transparent; color: #a52f2f; padding: 5px 8px; font-size: .85rem; }
 @media (min-width: 761px) {
   .app[data-sidebar="collapsed"] .sidebar { width: 66px; padding-left: 8px; padding-right: 8px; }
+  .app[data-sidebar="collapsed"] .sidebar-nav { gap: 3px; }
+  .app[data-sidebar="collapsed"] .sidebar-labels { margin-top: 14px; }
+  .app[data-sidebar="collapsed"] .sidebar-labels h2,
+  .app[data-sidebar="collapsed"] .label-group-heading,
   .app[data-sidebar="collapsed"] .sidebar .nav-name,
   .app[data-sidebar="collapsed"] .sidebar .nav-count,
   .app[data-sidebar="collapsed"] .sidebar .sidebar-footer-text,
   .app[data-sidebar="collapsed"] .sidebar .sidebar-kbd { display: none; }
   .app[data-sidebar="collapsed"] .sidebar-labels h2 { display: none; }
   .app[data-sidebar="collapsed"] .sidebar-labels .label-group-children { padding-left: 0; }
+  .app[data-sidebar="collapsed"] .label-group-divider { margin: 4px 0; }
+  .app[data-sidebar="collapsed"] .sidebar-footer { padding-top: 10px; }
   .app[data-sidebar="collapsed"] .sidebar-nav button,
   .app[data-sidebar="collapsed"] .sidebar-footer button { justify-content: center; padding: 8px; }
   .app[data-sidebar="collapsed"] .sidebar-nav button span { flex: 0 0 auto; }
