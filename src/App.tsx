@@ -2216,60 +2216,80 @@ function MyKeep() {
       </div>}
 
       {settingsOpen && <div className="overlay" onMouseDown={(event) => { if (event.target === event.currentTarget) setSettingsOpen(false); }}>
-        <section className="utility-modal" role="dialog" aria-modal="true" aria-label={t("Settings")}>
-          <div className="editor-heading"><h2>{t("Settings")}</h2><button type="button" className="close" aria-label={t("Close")} onClick={() => setSettingsOpen(false)}>×</button></div>
-          <label className="setting-row"><input type="checkbox" checked={richLinkPreview} onChange={(event) => setRichLinkPreview(event.target.checked)} />{t("Rich link previews")}</label>
-          <label className="setting-row"><input type="checkbox" checked={cardShowTitle} onChange={(event) => setCardShowTitle(event.target.checked)} />{t("Show titles")}</label>
-          <label className="setting-row"><input type="checkbox" checked={cardShowBody} onChange={(event) => setCardShowBody(event.target.checked)} />{t("Show body text")}</label>
-          <label className="setting-row">{t("Theme")}
-            <select value={theme} onChange={(event) => setTheme(event.target.value as Theme)}>
-              <option value="light">{t("Light")}</option>
-              <option value="dark">{t("Dark")}</option>
-              <option value="system">{t("System")}</option>
-            </select>
-          </label>
-          <div className="setting-row accent-row">
-            <span>{t("Accent color")}</span>
-            <div className="accent-swatches" role="radiogroup" aria-label={t("Accent color")}>
-              {ACCENT_OPTIONS.map((option) => (
-                <button
-                  key={option}
-                  type="button"
-                  role="radio"
-                  aria-checked={accent === option}
-                  aria-label={option}
-                  title={option.charAt(0).toUpperCase() + option.slice(1)}
-                  className={`accent-swatch${accent === option ? " selected" : ""}`}
-                  data-accent-option={option}
-                  onClick={() => setAccent(option)}
-                />
-              ))}
+        <section className="utility-modal settings-modal" role="dialog" aria-modal="true" aria-label={t("Settings")}>
+          <div className="editor-heading"><h2>{t("Settings")}</h2><button type="button" className="close" aria-label={t("Close")} onClick={() => setSettingsOpen(false)}><X size={18} strokeWidth={2} /></button></div>
+          <div className="settings-section">
+            <h3 className="settings-section-title">{t("Notes & display")}</h3>
+            <label className="setting-row"><input type="checkbox" checked={richLinkPreview} onChange={(event) => setRichLinkPreview(event.target.checked)} />{t("Rich link previews")}</label>
+            <label className="setting-row"><input type="checkbox" checked={cardShowTitle} onChange={(event) => setCardShowTitle(event.target.checked)} />{t("Show titles")}</label>
+            <label className="setting-row"><input type="checkbox" checked={cardShowBody} onChange={(event) => setCardShowBody(event.target.checked)} />{t("Show body text")}</label>
+          </div>
+          <div className="settings-section">
+            <h3 className="settings-section-title">{t("Appearance")}</h3>
+            <label className="setting-row">{t("Theme")}
+              <select value={theme} onChange={(event) => setTheme(event.target.value as Theme)}>
+                <option value="light">{t("Light")}</option>
+                <option value="dark">{t("Dark")}</option>
+                <option value="system">{t("System")}</option>
+              </select>
+            </label>
+            <div className="setting-row accent-row">
+              <span>{t("Accent color")}</span>
+              <div className="accent-swatches" role="radiogroup" aria-label={t("Accent color")}>
+                {ACCENT_OPTIONS.map((option) => (
+                  <button
+                    key={option}
+                    type="button"
+                    role="radio"
+                    aria-checked={accent === option}
+                    aria-label={option}
+                    title={option.charAt(0).toUpperCase() + option.slice(1)}
+                    className={`accent-swatch${accent === option ? " selected" : ""}`}
+                    data-accent-option={option}
+                    onClick={() => setAccent(option)}
+                  />
+                ))}
+              </div>
             </div>
           </div>
-          <label className="setting-row">{t("Layout")}
-            <select value={layout} onChange={(event) => setLayout(event.target.value as NoteLayout)}>
-              <option value="grid">{t("Grid")}</option>
-              <option value="list">{t("List")}</option>
-            </select>
-          </label>
-          <label className="setting-row">{t("Auto-refresh interval")}
-            <select value={autoRefreshSeconds} onChange={(event) => {
-              setAutoRefreshSeconds(REFRESH_SECONDS.find((seconds) => String(seconds) === event.target.value) ?? 30);
-            }}>
-              {REFRESH_SECONDS.map((seconds) => <option key={seconds} value={seconds}>{t("{0} seconds", { 0: countFormat.format(seconds) })}</option>)}
-            </select>
-          </label>
-          <section className="backup-record" aria-label={t("Backup record on this device")}>
-            <strong>{t("Backup record on this device")}</strong>
-            {lastBackup ? <>
-              <p><time dateTime={lastBackup.at}>{formatTimestamp(lastBackup.at, editorDateFormat)}</time><br />
-                {lastBackup.method === "file" ? t("ZIP file write completed") : t("ZIP generated; download started")}</p>
-              <p>{t("Notes")}: {countFormat.format(lastBackup.notes)} / {t("Attachments failed")}: {countFormat.format(lastBackup.attachmentsFailed)}</p>
-              {lastBackup.attachmentsFailed > 0 && <p className="error">{t("Some attachments could not be retrieved. This backup is incomplete.")}</p>}
-            </> : <p>{t("No record in this browser.")}</p>}
-            <small>{t("This does not confirm the file is still on your device. Check your downloads or save location.")}</small>
-            {backupRecordError && <p className="error">{t("Backup completed, but its date could not be saved in this browser.")}</p>}
-          </section>
+          <div className="settings-section">
+            <h3 className="settings-section-title">{t("Layout & refresh")}</h3>
+            <label className="setting-row">{t("Layout")}
+              <select value={layout} onChange={(event) => setLayout(event.target.value as NoteLayout)}>
+                <option value="grid">{t("Grid")}</option>
+                <option value="list">{t("List")}</option>
+              </select>
+            </label>
+            <label className="setting-row">{t("Auto-refresh interval")}
+              <select value={autoRefreshSeconds} onChange={(event) => {
+                setAutoRefreshSeconds(REFRESH_SECONDS.find((seconds) => String(seconds) === event.target.value) ?? 30);
+              }}>
+                {REFRESH_SECONDS.map((seconds) => <option key={seconds} value={seconds}>{t("{0} seconds", { 0: countFormat.format(seconds) })}</option>)}
+              </select>
+            </label>
+          </div>
+          <div className="settings-section">
+            <h3 className="settings-section-title">{t("Backup & tools")}</h3>
+            <div className="settings-actions-grid">
+              <button type="button" className="settings-action" onClick={() => { setSettingsOpen(false); setImportKind(null); setImportOpen(true); }}>
+                <Upload size={16} strokeWidth={1.9} aria-hidden="true" />{t("Import")}
+              </button>
+              <button type="button" className="settings-action" disabled={exporting || importing} onClick={() => { setSettingsOpen(false); setExportOpen(true); void exportAll(); }}>
+                <Download size={16} strokeWidth={1.9} aria-hidden="true" />{t("Export")}
+              </button>
+            </div>
+            <section className="backup-record" aria-label={t("Backup record on this device")}>
+              <strong>{t("Backup record on this device")}</strong>
+              {lastBackup ? <>
+                <p><time dateTime={lastBackup.at}>{formatTimestamp(lastBackup.at, editorDateFormat)}</time><br />
+                  {lastBackup.method === "file" ? t("ZIP file write completed") : t("ZIP generated; download started")}</p>
+                <p>{t("Notes")}: {countFormat.format(lastBackup.notes)} / {t("Attachments failed")}: {countFormat.format(lastBackup.attachmentsFailed)}</p>
+                {lastBackup.attachmentsFailed > 0 && <p className="error">{t("Some attachments could not be retrieved. This backup is incomplete.")}</p>}
+              </> : <p>{t("No record in this browser.")}</p>}
+              <small>{t("This does not confirm the file is still on your device. Check your downloads or save location.")}</small>
+              {backupRecordError && <p className="error">{t("Backup completed, but its date could not be saved in this browser.")}</p>}
+            </section>
+          </div>
           <div className="app-version">
             <strong>MyKeep</strong>
             <span aria-hidden="true">·</span>
