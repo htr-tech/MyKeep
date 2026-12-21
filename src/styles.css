@@ -222,6 +222,15 @@ h1 { margin: 0; font-size: 1.12rem; font-weight: 700; letter-spacing: -.01em; }
 .label-manager-actions button { border-radius: 8px; padding: 7px 12px; font-size: .88rem; }
 .label-cancel-button { border: 1px solid #cecec8; background: white; color: #242424; }
 .label-delete-button { border: 1px solid #a52f2f; background: #a52f2f; color: white; }
+.settings-modal { width: min(100%, 460px); gap: 4px; }
+.settings-modal .editor-heading { padding-bottom: 8px; border-bottom: 1px solid #e4e5df; }
+.settings-modal .editor-heading .close { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 999px; font-size: 1.2rem; }
+.settings-section { display: grid; gap: 7px; padding: 10px 0 12px; border-bottom: 1px solid #e4e5df; }
+.settings-section:last-of-type { border-bottom: 0; padding-bottom: 6px; }
+.settings-section-title { margin: 0 0 2px; font-size: .72rem; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: #777; }
+.settings-actions-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-bottom: 6px; }
+.settings-action { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 36px; border: 1px solid #d4d5ce; border-radius: 8px; background: white; color: inherit; padding: 6px 10px; font-size: .84rem; font-weight: 500; }
+.settings-action:hover:not(:disabled) { background: #f1f1ed; }
 .setting-row { display: flex; align-items: center; gap: 10px; padding: 3px 0; font-size: .92rem; }
 .setting-row input { width: 17px; height: 17px; }
 .setting-row select { margin-left: auto; border: 1px solid #cecec8; border-radius: 7px; background: white; color: #242424; padding: 5px 10px; font-size: .88rem; }
@@ -457,6 +466,11 @@ h2 { margin: 0; font-size: 1.05rem; }
 :root[data-theme="dark"] .sidebar-footer button { color: #c9d1d9; }
 :root[data-theme="dark"] .sidebar-footer button:hover { background: #21262d; color: #e6edf3; }
 :root[data-theme="dark"] .sidebar-kbd { background: #161b22; border-color: #30363d; color: #8b949e; }
+:root[data-theme="dark"] .settings-modal .editor-heading,
+:root[data-theme="dark"] .settings-section { border-color: #30363d; }
+:root[data-theme="dark"] .settings-section-title { color: #8b949e; }
+:root[data-theme="dark"] .settings-action { background: #161b22; border-color: #30363d; color: #e6edf3; }
+:root[data-theme="dark"] .settings-action:hover:not(:disabled) { background: #21262d; }
 :root[data-theme="dark"] .settings-dropdown, :root[data-theme="dark"] .utility-modal { background: #161b22; border-color: #30363d; }
 :root[data-theme="dark"] .label-cancel-button { background: #21262d; border-color: #30363d; color: #e6edf3; }
 :root[data-theme="dark"] .label-manager-row > button, :root[data-theme="dark"] .label-rename-row button:not(.primary), :root[data-theme="dark"] .label-rename-row input { background: #21262d; border-color: #30363d; color: #e6edf3; }
