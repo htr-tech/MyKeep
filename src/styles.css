@@ -410,6 +410,10 @@ h2 { margin: 0; font-size: 1.05rem; }
   .sidebar-title { display: block; margin: 0 10px 16px; font-size: 1.12rem; font-weight: 700; }
   .sidebar-scrim { display: block; position: fixed; z-index: 20; inset: 0 0 0 var(--sidebar-drawer-width); border: 0; background: #0006; }
   .sidebar-footer .sidebar-collapse-toggle { display: none !important; }
+  .sidebar-footer { gap: 1px; margin-top: 16px; }
+  .sidebar-footer .sidebar-kbd { display: none; }
+  .settings-modal { max-height: calc(100dvh - 24px); }
+  .settings-actions-grid { gap: 6px; }
   .grid { --card-gap: 12px; }
   .card-content { padding: 12px 10px 6px; gap: 6px; font-size: .88rem; }
   .card-content > strong { font-size: .9rem; }
