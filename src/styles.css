@@ -231,10 +231,12 @@ h1 { margin: 0; font-size: 1.12rem; font-weight: 700; letter-spacing: -.01em; }
 .settings-actions-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-bottom: 6px; }
 .settings-action { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 36px; border: 1px solid #d4d5ce; border-radius: 8px; background: white; color: inherit; padding: 6px 10px; font-size: .84rem; font-weight: 500; }
 .settings-action:hover:not(:disabled) { background: #f1f1ed; }
+.settings-action svg { flex: 0 0 16px; }
+.settings-modal .app-version { margin-top: 2px; padding-top: 10px; }
 .setting-row { display: flex; align-items: center; gap: 10px; padding: 3px 0; font-size: .92rem; }
-.setting-row input { width: 17px; height: 17px; }
+.setting-row input { width: 17px; height: 17px; flex: 0 0 17px; margin: 0; }
 .setting-row select { margin-left: auto; border: 1px solid #cecec8; border-radius: 7px; background: white; color: #242424; padding: 5px 10px; font-size: .88rem; }
-.accent-row { justify-content: space-between; }
+.accent-row { justify-content: space-between; padding-top: 6px; }
 .accent-swatches { display: inline-flex; align-items: center; gap: 8px; }
 .accent-swatch { width: 22px; height: 22px; border-radius: 999px; border: 2px solid transparent; padding: 0; transition: transform 120ms ease, box-shadow 120ms ease; }
 .accent-swatch:hover { transform: scale(1.1); }
