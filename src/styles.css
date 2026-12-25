@@ -228,7 +228,9 @@ h1 { margin: 0; font-size: 1.12rem; font-weight: 700; letter-spacing: -.01em; }
 .settings-modal .editor-heading { padding-bottom: 8px; border-bottom: 1px solid #e4e5df; }
 .settings-modal .editor-heading .close { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 999px; font-size: 1.2rem; }
 .settings-section { display: grid; gap: 7px; padding: 10px 0 12px; border-bottom: 1px solid #e4e5df; }
+.settings-section:first-of-type { padding-top: 6px; }
 .settings-section:last-of-type { border-bottom: 0; padding-bottom: 6px; }
+.settings-section .setting-row:last-child { padding-bottom: 0; }
 .settings-section-title { margin: 0 0 2px; font-size: .72rem; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: #777; }
 .settings-actions-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-bottom: 6px; }
 .settings-action { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 36px; border: 1px solid #d4d5ce; border-radius: 8px; background: white; color: inherit; padding: 6px 10px; font-size: .84rem; font-weight: 500; }
