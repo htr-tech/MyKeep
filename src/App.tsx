@@ -2099,7 +2099,7 @@ function MyKeep() {
                 <span aria-hidden="true"><Tag size={16} strokeWidth={1.8} /></span><span className="nav-name">{name}</span>
                 <span className="nav-count">{counts ? countFormat.format(Object.hasOwn(counts.labels, name) ? counts.labels[name] : 0) : "—"}</span>
               </button>} />
-              <button type="button" onClick={openLabelManager}><SettingsIcon />{t("Manage labels")}</button>
+              <button type="button" onClick={openLabelManager}><SettingsIcon /><span className="nav-name">{t("Manage labels")}</span></button>
             </nav>
           </div>
           <div className="sidebar-footer">

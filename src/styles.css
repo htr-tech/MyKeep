@@ -373,7 +373,7 @@ h2 { margin: 0; font-size: 1.05rem; }
 @media (min-width: 761px) {
   .sidebar { transition: width 160ms ease; }
   .app[data-sidebar="collapsed"] .app-layout { gap: 16px; }
-  .app[data-sidebar="collapsed"] .sidebar { width: 66px; padding-left: 8px; padding-right: 8px; }
+  .app[data-sidebar="collapsed"] .sidebar { flex: 0 0 66px; width: 66px; padding-left: 8px; padding-right: 8px; }
   .app[data-sidebar="collapsed"] .sidebar-nav { gap: 3px; }
   .app[data-sidebar="collapsed"] .sidebar-labels { margin-top: 14px; }
   .app[data-sidebar="collapsed"] .sidebar-labels h2,
