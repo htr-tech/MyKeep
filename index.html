@@ -13,18 +13,29 @@
     <script>
       // Apply the saved theme before paint to avoid a flash of the wrong colors.
       (function () {
+        var accents = ["blue", "rose", "green", "violet", "amber", "teal"];
+        var styles = ["minimal", "bento", "neobrutalism"];
         try {
           var theme = localStorage.getItem("mykeep.theme");
-          if (theme !== "light" && theme !== "dark" && theme !== "system") {
-            theme = localStorage.getItem("mykeep.darkMode") === "true" ? "dark" : "system";
+          if (theme === "dark" || theme === "dotted-dark" || theme === "midnight" || theme === "nord"
+            || localStorage.getItem("mykeep.darkMode") === "true") {
+            theme = "dark";
+          } else {
+            theme = "light";
           }
-          document.documentElement.dataset.theme = theme === "system"
-            ? (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light")
-            : theme;
           var accent = localStorage.getItem("mykeep.accent");
-          document.documentElement.dataset.accent = (accent === "green" || accent === "blue" || accent === "purple" || accent === "amber" || accent === "rose") ? accent : "rose";
+          var style = localStorage.getItem("mykeep.style");
+          document.documentElement.dataset.theme = theme;
+          document.documentElement.dataset.mode = theme;
+          document.documentElement.dataset.accent = accents.indexOf(accent) >= 0 ? accent : "rose";
+          document.documentElement.dataset.style = styles.indexOf(style) >= 0 ? style : "neobrutalism";
+          var fontSize = Number(localStorage.getItem("mykeep.fontSize"));
+          if (fontSize >= 12 && fontSize <= 20) document.documentElement.style.fontSize = fontSize + "px";
         } catch (error) {
           document.documentElement.dataset.theme = "light";
+          document.documentElement.dataset.mode = "light";
+          document.documentElement.dataset.accent = "rose";
+          document.documentElement.dataset.style = "neobrutalism";
         }
       })();
     </script>
