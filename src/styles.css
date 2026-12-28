@@ -481,6 +481,7 @@ h2 { margin: 0; font-size: 1.05rem; }
 }
 :root[data-style="minimal"][data-theme="dark"] { --card-shadow-hover: 0 2px 8px #0006; }
 :root[data-style="minimal"] .card:hover { transform: none; }
+:root[data-style="minimal"] .utility-modal { box-shadow: var(--card-shadow-hover); }
 
 :root[data-theme="dark"] { color-scheme: dark; color: #e6edf3; background: #0d1117; }
 :root[data-theme="dark"] .topbar { border-color: #30363d; background: #0d1117e6; }
