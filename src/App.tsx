@@ -21,10 +21,10 @@ import type { LinkPreview } from "./linkPreview";
 import { useI18n, formatMessage } from "./i18n";
 import type { MessageKey } from "./i18n";
 import {
-  ACCENT_OPTIONS, ACCENT_SETTING, THEME_SETTING, applyAccent, applyTheme,
-  resolveTheme, savedAccent, savedTheme,
+  ACCENT_OPTIONS, ACCENT_SETTING, STYLE_SETTING, THEME_SETTING, applyAccent, applyStyle, applyTheme,
+  resolveTheme, savedAccent, savedStyle, savedTheme,
 } from "./theme";
-import type { Accent, Theme } from "./theme";
+import type { Accent, StylePreset, Theme } from "./theme";
 import NoteBody from "./NoteBody";
 import { NOTE_COLORS } from "./types";
 import { TRASH_RETENTION_MS } from "./trashRetention";
@@ -537,6 +537,7 @@ function MyKeep() {
   const [cardShowBody, setCardShowBody] = useState(() => savedSetting(CARD_BODY_SETTING, true));
   const [theme, setTheme] = useState<Theme>(savedTheme);
   const [accent, setAccent] = useState<Accent>(savedAccent);
+  const [stylePreset, setStylePreset] = useState<StylePreset>(savedStyle);
   const [authState, setAuthState] = useState<{ checked: boolean; required: boolean; authenticated: boolean }>({
     checked: false, required: false, authenticated: false,
   });
@@ -682,9 +683,11 @@ function MyKeep() {
   useEffect(() => {
     applyTheme(theme);
     applyAccent(accent);
+    applyStyle(stylePreset);
     try {
       window.localStorage.setItem(THEME_SETTING, theme);
       window.localStorage.setItem(ACCENT_SETTING, accent);
+      window.localStorage.setItem(STYLE_SETTING, stylePreset);
       window.localStorage.setItem(PREVIEW_SETTING, String(richLinkPreview));
       window.localStorage.setItem(CARD_TITLE_SETTING, String(cardShowTitle));
       window.localStorage.setItem(CARD_BODY_SETTING, String(cardShowBody));
@@ -692,7 +695,7 @@ function MyKeep() {
       window.localStorage.setItem(SORT_SETTING, sortOrder);
       window.localStorage.setItem(LAYOUT_SETTING, layout);
     } catch {}
-  }, [theme, accent, richLinkPreview, cardShowTitle, cardShowBody, autoRefreshSeconds, sortOrder, layout]);
+  }, [theme, accent, stylePreset, richLinkPreview, cardShowTitle, cardShowBody, autoRefreshSeconds, sortOrder, layout]);
 
   useEffect(() => {
     if (theme !== "system") return;
@@ -2233,6 +2236,15 @@ function MyKeep() {
                 <option value="system">{t("System")}</option>
               </select>
             </label>
+            <div className="style-grid" role="radiogroup" aria-label={t("Interface style")}>
+              {([["default", t("Default")], ["minimal", t("Minimal")]] as const).map(([option, label]) => (
+                <button key={option} type="button" role="radio" aria-checked={stylePreset === option}
+                  className={`style-option${stylePreset === option ? " selected" : ""}`} data-style-option={option}
+                  onClick={() => setStylePreset(option)}>
+                  <span className="style-preview" aria-hidden="true"><i /><i /></span>{label}
+                </button>
+              ))}
+            </div>
             <div className="setting-row accent-row">
               <span>{t("Accent color")}</span>
               <div className="accent-swatches" role="radiogroup" aria-label={t("Accent color")}>
