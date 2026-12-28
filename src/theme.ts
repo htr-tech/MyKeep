@@ -1,9 +1,11 @@
 export type Theme = "light" | "dark" | "system";
 export type Accent = "green" | "blue" | "purple" | "amber" | "rose";
+export type StylePreset = "default" | "minimal";
 
 export const ACCENT_OPTIONS: Accent[] = ["rose", "green", "blue", "purple", "amber"];
 export const THEME_SETTING = "mykeep.theme";
 export const ACCENT_SETTING = "mykeep.accent";
+export const STYLE_SETTING = "mykeep.style";
 const LEGACY_DARK_SETTING = "mykeep.darkMode";
 
 export function savedTheme(): Theme {
@@ -23,6 +25,14 @@ export function savedAccent(): Accent {
   return "rose";
 }
 
+export function savedStyle(): StylePreset {
+  try {
+    const value = localStorage.getItem(STYLE_SETTING);
+    if (value === "default" || value === "minimal") return value;
+  } catch {}
+  return "default";
+}
+
 export function resolveTheme(theme: Theme): "light" | "dark" {
   if (theme !== "system") return theme;
   try { return matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"; }
@@ -35,4 +45,8 @@ export function applyTheme(theme: Theme) {
 
 export function applyAccent(accent: Accent) {
   document.documentElement.dataset.accent = accent;
+}
+
+export function applyStyle(style: StylePreset) {
+  document.documentElement.dataset.style = style;
 }
