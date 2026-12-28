@@ -1,9 +1,10 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { ChangeEvent, ClipboardEvent, DragEvent, FormEvent, ReactNode } from "react";
 import {
-  Archive, ArchiveRestore, ArrowUpDown, Check, CheckSquare, ChevronDown, ChevronLeft, ChevronRight, Download, Eye,
-  FileText, Lightbulb, Lock, Menu, Paperclip, Pencil, Pin, PinOff, Plus, RefreshCw, RotateCcw,
-  Search, Settings, Square, Tag, Trash2, Upload, X,
+  AlertCircle, AlignLeft, Archive, ArchiveRestore, ArrowDown, ArrowUpDown, Check, CheckCircle2, CheckSquare,
+  ChevronDown, ChevronLeft, ChevronRight, Clock, Copy, Download, ExternalLink, Eye, FileText, Folder, FolderOpen, Globe, Heading1, Images,
+  Keyboard, Lightbulb, Link2, ListChecks, Lock, Menu, Minus, Palette, Paperclip, Pencil, Pin, PinOff, Play, Plus,
+  RefreshCw, RotateCcw, Search, Settings, Square, Tag, Tags, Trash2, Upload, X, ZoomIn,
 } from "lucide-react";
 import { backupFileName } from "./backupFileName";
 import type { BackupProgress, BackupResult } from "./exportBackup";
@@ -16,17 +17,17 @@ import { api } from "./api";
 import { listChanged, syncNoteList } from "./listSync";
 import type { NoteList, NoteCheck } from "./listSync";
 import { UnsavedChangesProvider, useUnsavedChanges } from "./UnsavedChanges";
-import { canRetryLinkPreview, displayLinkTitle, getLinkPreview, mergeLinkPreview } from "./linkPreview";
+import { canRetryLinkPreview, displayLinkTitle, extractBodyUrls, getLinkPreview, mergeLinkPreview, youtubeVideoId } from "./linkPreview";
 import type { LinkPreview } from "./linkPreview";
 import { useI18n, formatMessage } from "./i18n";
 import type { MessageKey } from "./i18n";
 import {
-  ACCENT_OPTIONS, ACCENT_SETTING, THEME_SETTING, applyAccent, applyTheme,
-  resolveTheme, savedAccent, savedTheme,
+  ACCENT_OPTIONS, ACCENT_SETTING, STYLE_LABELS, STYLE_OPTIONS, STYLE_SETTING, THEME_LABELS,
+  THEME_OPTIONS, THEME_SETTING, applyAccent, applyStyle, applyTheme,
+  savedAccent, savedStyle, savedTheme,
 } from "./theme";
-import type { Accent, Theme } from "./theme";
+import type { Accent, StylePreset, Theme } from "./theme";
 import NoteBody from "./NoteBody";
-import { NOTE_COLORS } from "./types";
 import { TRASH_RETENTION_MS } from "./trashRetention";
 import type { Attachment, ChecklistInput, Note, NoteColor, NoteInput } from "./types";
 
@@ -63,14 +64,21 @@ function GroupedLabels({ labels, groups, details, renderLabel, expanded, onToggl
   const groupIds = new Set(groups.map((group) => group.id));
   const flat = sorted.filter((name) => !groupIds.has(membership.get(labelKey(name)) ?? ""));
   return <>
-    {sortedGroups.map((group) => <div className="label-group" key={group.id}>
-      {onToggle ? <button type="button" className="label-group-toggle" aria-expanded={expanded?.has(group.id) ?? false}
-        onClick={() => onToggle(group.id)}><span aria-hidden="true">{expanded?.has(group.id) ? "▾" : "▸"}</span><span className="nav-name">{group.name}</span></button>
-        : <div className="label-group-heading">{group.name}</div>}
-      {(!onToggle || expanded?.has(group.id)) && <div className="label-group-children">
-        {sorted.filter((name) => membership.get(labelKey(name)) === group.id).map(renderLabel)}
-      </div>}
-    </div>)}
+    {sortedGroups.map((group) => {
+      const isOpen = expanded?.has(group.id) ?? false;
+      return <div className="label-group" key={group.id}>
+        {onToggle ? <button type="button" className={`label-group-toggle${isOpen ? " expanded" : ""}`} aria-expanded={isOpen}
+          data-tooltip={group.name} aria-label={group.name} onClick={() => onToggle(group.id)}>
+          <span className="group-icon" aria-hidden="true">{isOpen ? <FolderOpen size={16} strokeWidth={1.9} /> : <Folder size={16} strokeWidth={1.9} />}</span>
+          <span className="nav-name">{group.name}</span>
+          <span className="group-caret" aria-hidden="true">{isOpen ? "▾" : "▸"}</span>
+        </button>
+          : <div className="label-group-heading" title={group.name}><Folder size={15} strokeWidth={1.9} aria-hidden="true" /><span>{group.name}</span></div>}
+        {(!onToggle || isOpen) && <div className="label-group-children">
+          {sorted.filter((name) => membership.get(labelKey(name)) === group.id).map(renderLabel)}
+        </div>}
+      </div>;
+    })}
     {groups.length > 0 && flat.length > 0 && <hr className="label-group-divider" />}
     {flat.map(renderLabel)}
   </>;
@@ -93,6 +101,7 @@ const IMAGE_EXTENSIONS: Record<string, string> = {
 const COLOR_LABELS: Record<NoteColor, string> = {
   default: "⚪", red: "🔴", orange: "🟠", yellow: "🟡", green: "🟢", blue: "🔵", purple: "🟣",
 };
+const EDITOR_COLORS: NoteColor[] = ["default", "red", "orange", "yellow", "green", "blue", "purple"];
 const PREVIEW_SETTING = "mykeep.richLinkPreview";
 const CARD_TITLE_SETTING = "mykeep.cardShowTitle";
 const CARD_BODY_SETTING = "mykeep.cardShowBody";
@@ -102,6 +111,9 @@ type RefreshSeconds = typeof REFRESH_SECONDS[number];
 const SORT_SETTING = "mykeep.sortOrder";
 const LAYOUT_SETTING = "mykeep.layout";
 type NoteLayout = "grid" | "list";
+const DENSITY_SETTING = "mykeep.density";
+type NoteDensity = "comfortable" | "compact";
+const FONT_SIZE_SETTING = "mykeep.fontSize";
 const SIDEBAR_SETTING = "mykeep.sidebarCollapsed";
 const LAST_BACKUP_SETTING = "mykeep.lastBackup";
 type LastBackup = { at: string; notes: number; attachmentsFailed: number; method: "file" | "download" };
@@ -115,42 +127,92 @@ function savedLastBackup(): LastBackup | null {
   } catch { return null; }
 }
 
-function layoutNoteGrids(root: HTMLElement, layout: NoteLayout = "grid") {
-  for (const grid of root.querySelectorAll<HTMLElement>(".grid")) {
-    if (grid.classList.contains("list-layout") && !grid.hasAttribute("data-pinned")) {
-      for (const card of grid.querySelectorAll<HTMLElement>(":scope > .card")) {
-        if (card.style.gridColumn) card.style.gridColumn = "";
-        if (card.style.gridRow) card.style.gridRow = "";
-      }
-      continue;
-    }
-    const style = getComputedStyle(grid);
-    const width = grid.clientWidth || root.clientWidth;
-    const columns = layout === "list"
-      ? (width < 600 ? 1 : width < 960 ? 2 : 3)
-      : (width < 520 ? 1 : width < 800 ? 2 : width < 1080 ? 3 : width < 1360 ? 4 : 5);
-    grid.style.setProperty("--card-columns", String(columns));
-    const gap = Number.parseFloat(style.getPropertyValue("--card-gap"));
-    const cards = [...grid.querySelectorAll<HTMLElement>(":scope > .card")];
-    cards.forEach((card, index) => {
-      const column = String(index % columns + 1);
-      if (card.style.gridColumn !== column) card.style.gridColumn = column;
-    });
-    const heights = cards.map((card) => Math.ceil(card.getBoundingClientRect().height));
-    const bottoms = Array<number>(columns).fill(1);
-    let previousStart = 1;
-    const rows = heights.map((height, index) => {
-      const column = index % columns;
-      // Keep column order and never place a later card above an earlier card.
-      const start = Math.max(bottoms[column], previousStart + (index > 0 && column === 0 ? 1 : 0));
-      bottoms[column] = start + height + gap;
-      previousStart = start;
-      return `${start} / span ${height}`;
-    });
-    cards.forEach((card, index) => {
-      if (card.style.gridRow !== rows[index]) card.style.gridRow = rows[index];
-    });
+const GRID_ROW = 8;
+
+function cardSpan(card: HTMLElement, gap: number): number {
+  return Math.max(1, Math.ceil((card.getBoundingClientRect().height + gap) / GRID_ROW));
+}
+
+function layoutMasonryGrid(grid: HTMLElement, gap: number) {
+  for (const card of grid.querySelectorAll<HTMLElement>(":scope > .card")) {
+    if (card.style.gridColumn) card.style.gridColumn = "";
+    if (card.style.gridRow) card.style.gridRow = "";
+    const value = `span ${cardSpan(card, gap)}`;
+    if (card.style.gridRowEnd !== value) card.style.gridRowEnd = value;
   }
+}
+
+function layoutPinnedGrid(grid: HTMLElement, gap: number) {
+  const cols = Math.max(1, getComputedStyle(grid).gridTemplateColumns.split(" ").length);
+  const cards = [...grid.querySelectorAll<HTMLElement>(":scope > .card")];
+  const spans = cards.map((card) => cardSpan(card, gap));
+  const bottoms = Array<number>(cols).fill(0);
+  const starts = Array<number>(cols).fill(0);
+  let lastStart = 0;
+  cards.forEach((card, index) => {
+    const span = spans[index];
+    let column = -1;
+    let start = 0;
+    if (index < cols) {
+      column = index;
+    } else {
+      const needed = Math.ceil(span * 0.8);
+      for (let c = 0; c < cols; c += 1) {
+        if (bottoms[c] >= needed && starts[c] <= lastStart && (column < 0 || bottoms[c] < bottoms[column])) column = c;
+      }
+      if (column >= 0) start = bottoms[column];
+      else {
+        column = index % cols;
+        start = Math.max(bottoms[column], lastStart);
+      }
+      if (column === cols - 1 && start > lastStart) {
+        column = 0;
+        start = Math.max(bottoms[0], lastStart);
+      }
+    }
+    bottoms[column] = start + span;
+    starts[column] = start;
+    lastStart = Math.max(lastStart, start);
+    const colValue = String(column + 1);
+    const rowValue = `${start + 1} / span ${span}`;
+    if (card.style.gridColumn !== colValue) card.style.gridColumn = colValue;
+    if (card.style.gridRow !== rowValue) card.style.gridRow = rowValue;
+  });
+}
+
+function clearGridPlacement(grid: HTMLElement) {
+  for (const card of grid.querySelectorAll<HTMLElement>(":scope > .card")) {
+    card.style.gridColumn = "";
+    card.style.gridRow = "";
+    card.style.gridRowEnd = "";
+  }
+}
+
+function observeNoteGrids(root: HTMLElement, anchor: ScrollAnchor | null) {
+  let frame = 0;
+  const schedule = () => {
+    cancelAnimationFrame(frame);
+    frame = requestAnimationFrame(() => {
+      for (const grid of root.querySelectorAll<HTMLElement>(".grid")) {
+        const gap = Number.parseFloat(getComputedStyle(grid).getPropertyValue("--card-gap")) || 14;
+        if (grid.classList.contains("list-layout")) {
+          if (grid.getAttribute("aria-label") === "Pinned notes") layoutPinnedGrid(grid, gap);
+          else clearGridPlacement(grid);
+        } else layoutMasonryGrid(grid, gap);
+      }
+    });
+  };
+  const observer = new ResizeObserver(schedule);
+  observer.observe(root);
+  root.querySelectorAll<HTMLElement>(".grid, .card").forEach((element) => observer.observe(element));
+  window.addEventListener("resize", schedule);
+  schedule();
+  if (anchor) requestAnimationFrame(() => restoreListAnchor(anchor));
+  return () => {
+    observer.disconnect();
+    window.removeEventListener("resize", schedule);
+    cancelAnimationFrame(frame);
+  };
 }
 
 function restoreListAnchor(anchor: ScrollAnchor) {
@@ -169,7 +231,7 @@ function ImageViewer({ images, initialIndex, onClose }: { images: ViewerImage[];
   const [index, setIndex] = useState(initialIndex);
   const closeRef = useRef<HTMLButtonElement>(null);
   const touchRef = useRef<{ x: number; y: number } | null>(null);
-  const image = images[index];
+  const image = images[index] ?? images[0];
   function move(direction: number) {
     setIndex((current) => (current + direction + images.length) % images.length);
   }
@@ -194,6 +256,7 @@ function ImageViewer({ images, initialIndex, onClose }: { images: ViewerImage[];
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, [images.length, onClose]);
+  if (!image) return null;
   return <div className="image-viewer" role="dialog" aria-modal="true" aria-label={t("Image viewer")}
     onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}>
     <div className="image-viewer-toolbar">
@@ -220,15 +283,55 @@ function ImageViewer({ images, initialIndex, onClose }: { images: ViewerImage[];
   </div>;
 }
 
-function NoteReader({ note, previewImage, onClose, onEdit }: { note: Note; previewImage?: string; onClose: () => void; onEdit: () => void }) {
+function BodyLinkCard({ url, preview }: { url: string; preview: LinkPreview | null }) {
+  const { t } = useI18n();
+  const videoId = youtubeVideoId(url);
+  if (videoId) return <div className="reader-video">
+    <div className="reader-video-frame">
+      <iframe src={`https://www.youtube-nocookie.com/embed/${videoId}`} title={preview?.title || url}
+        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+        allowFullScreen loading="lazy" referrerPolicy="strict-origin-when-cross-origin" />
+    </div>
+    <a className="reader-video-link" href={url} target="_blank" rel="noopener noreferrer"><ExternalLink size={13} strokeWidth={2} />{url}</a>
+  </div>;
+  let hostname = preview?.hostname || "";
+  if (!hostname) { try { hostname = new URL(url).hostname; } catch {} }
+  return <a className="reader-link-card" href={url} target="_blank" rel="noopener noreferrer">
+    {preview?.image
+      ? <img className="reader-link-thumb" src={preview.image} alt="" loading="lazy" referrerPolicy="no-referrer" />
+      : <span className="reader-link-icon"><ExternalLink size={15} strokeWidth={2} /></span>}
+    <span className="reader-link-text">
+      <strong>{preview?.title || url}</strong>
+      <small><Globe size={11} strokeWidth={2} aria-hidden="true" />{hostname} · {t("Open link")}</small>
+      {preview?.description && <span className="reader-link-description">{preview.description}</span>}
+    </span>
+  </a>;
+}
+
+function NoteReader({ note, preview, onClose, onEdit }: { note: Note; preview?: LinkPreview | null; onClose: () => void; onEdit: () => void }) {
   const { t, locale } = useI18n();
   const [imageIndex, setImageIndex] = useState<number | null>(null);
+  const [copied, setCopied] = useState(false);
   const closeRef = useRef<HTMLButtonElement>(null);
   const dialogRef = useRef<HTMLElement>(null);
   const images: ViewerImage[] = note.attachments.filter((a) => IMAGE_TYPES.includes(a.mime_type))
     .map(({ id, url, filename }) => ({ id, url, filename, kind: "attachment" }));
-  const resolvedPreviewImage = previewImage || note.preview_image;
-  if (resolvedPreviewImage) images.push({ id: "link-preview", url: resolvedPreviewImage, filename: t("Thumbnail"), kind: "preview" });
+  const resolvedPreviewImage = preview?.image || note.preview_image;
+  const videoId = note.url ? youtubeVideoId(note.url) : null;
+  const bodyUrls = useMemo(() => extractBodyUrls(note.body).filter((url) => url !== note.url), [note.body, note.url]);
+  const [bodyPreviews, setBodyPreviews] = useState<Record<string, LinkPreview | null>>({});
+  const loadedBodyUrls = useRef(new Set<string>());
+  useEffect(() => {
+    let active = true;
+    for (const url of bodyUrls) {
+      if (loadedBodyUrls.current.has(url)) continue;
+      loadedBodyUrls.current.add(url);
+      void getLinkPreview(url).then((found) => {
+        if (active) setBodyPreviews((current) => ({ ...current, [url]: found }));
+      });
+    }
+    return () => { active = false; };
+  }, [bodyUrls]);
   useEffect(() => {
     const previous = document.activeElement as HTMLElement | null;
     const overflow = document.body.style.overflow;
@@ -240,6 +343,10 @@ function NoteReader({ note, previewImage, onClose, onEdit }: { note: Note; previ
     if (imageIndex !== null) return;
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") { event.preventDefault(); onClose(); }
+      if ((event.key === "e" || event.key === "E") && !event.ctrlKey && !event.metaKey && !event.altKey && !note.deleted_at) {
+        const target = event.target as HTMLElement | null;
+        if (!target || !/^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)) { event.preventDefault(); onEdit(); return; }
+      }
       if (event.key !== "Tab") return;
       const elements = dialogRef.current?.querySelectorAll<HTMLElement>('button:not(:disabled), a[href], [tabindex="0"]');
       if (!elements?.length) return;
@@ -249,27 +356,94 @@ function NoteReader({ note, previewImage, onClose, onEdit }: { note: Note; previ
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [onClose, imageIndex]);
+  }, [onClose, onEdit, imageIndex, note.deleted_at]);
   const dateFormat = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" });
+  const copyReaderContent = async () => {
+    const text = [note.title, note.body,
+      note.checklist.map((item) => `${item.checked ? "[x]" : "[ ]"} ${item.text}`).join("\n"),
+      note.url].filter(Boolean).join("\n\n");
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1800);
+    } catch {}
+  };
+  const otherAttachments = note.attachments.filter((a) => !IMAGE_TYPES.includes(a.mime_type));
   return <>
     <div className="overlay" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
       <section className="note-reader" data-color={note.color} role="dialog" aria-modal="true" aria-label={t("Read note")} ref={dialogRef}>
-        <div className="editor-heading"><strong>{t("Read note")}</strong><div>
-          {!note.deleted_at && <button type="button" className="primary" onClick={onEdit}><Pencil size={13} strokeWidth={2.1} /> {t("Edit")}</button>}
-          <button type="button" className="close" ref={closeRef} aria-label={t("Close")} onClick={onClose}><X size={18} strokeWidth={2.1} /></button>
-        </div></div>
-        <h2>{note.title || t("Untitled note")}</h2>
-        <div className="reader-body" tabIndex={0}><NoteBody text={note.body} /></div>
-        {note.url && <a href={note.url} target="_blank" rel="noopener noreferrer">{note.url}</a>}
-        {note.checklist.length > 0 && <ul className="reader-checklist" aria-label={t("Checklist")}>{note.checklist.map((item) =>
-          <li key={item.id}><span role="img" aria-label={item.checked ? t("Completed") : t("Not completed")}>{item.checked ? <CheckSquare size={15} strokeWidth={2} /> : <Square size={15} strokeWidth={2} />}</span> {item.text}</li>)}</ul>}
-        {note.labels.length > 0 && <div className="selected-labels">{note.labels.map((label) => <span className="selected-label" key={label}>{label}</span>)}</div>}
-        {images.length > 0 && <div className="reader-images">{images.map((image, index) => <button key={image.id} type="button" className="image-thumbnail"
-          aria-label={t("Enlarge {0}", { 0: image.filename })} onClick={() => setImageIndex(index)}>
-          <img src={image.url} alt={image.filename} loading="lazy" referrerPolicy="no-referrer" /></button>)}</div>}
-        {note.attachments.filter((a) => !IMAGE_TYPES.includes(a.mime_type)).map((a) => <a key={a.id} href={a.url} download={a.filename}>{a.filename}</a>)}
-        <div className="editor-dates"><div>{t("Created")} <time dateTime={note.created_at}>{formatTimestamp(note.created_at, dateFormat)}</time></div>
-          <div>{t("Updated")} <time dateTime={note.updated_at}>{formatTimestamp(note.updated_at, dateFormat)}</time></div></div>
+        <header className="reader-header">
+          <div className="reader-header-top">
+            <div className="reader-eyebrow">
+              <span className="reader-color-dot" aria-hidden="true" />
+              {note.pinned ? <span className="reader-pinned-pill"><Pin size={11} strokeWidth={2.2} />{t("Pinned")}</span> : t("Read note")}
+              {note.labels.map((label) => <span className="reader-badge reader-label-badge" key={label}><Tag size={11} strokeWidth={2} />{label}</span>)}
+              {note.archived && <span className="reader-badge"><Archive size={12} strokeWidth={2} />{t("Archived")}</span>}
+            </div>
+            <button type="button" className="close" ref={closeRef} aria-label={t("Close")} title={`${t("Close")} (Esc)`} onClick={onClose}><X size={18} strokeWidth={2.1} /></button>
+          </div>
+          <h2>{note.title || t("Untitled note")}</h2>
+        </header>
+        <div className="reader-content">
+          {note.body && <div className="reader-body" tabIndex={0}><NoteBody text={note.body} /></div>}
+          {bodyUrls.length > 0 && <section className="reader-media" aria-label={t("Links in note")}>
+            <h3 className="reader-section-title"><Link2 size={15} strokeWidth={2} />{t("Links in note")}<span>{bodyUrls.length}</span></h3>
+            <div className="reader-body-links">{bodyUrls.map((url) => <BodyLinkCard key={url} url={url} preview={bodyPreviews[url] ?? null} />)}</div>
+          </section>}
+          {note.checklist.length > 0 && <section className="reader-checklist-panel" aria-label={t("Checklist")}>
+            <h3><ListChecks size={15} strokeWidth={2} />{t("Checklist")}<span>{note.checklist.filter((item) => item.checked).length}/{note.checklist.length}</span></h3>
+            <ul className="reader-checklist">{note.checklist.map((item) =>
+              <li key={item.id} className={item.checked ? "checked" : ""}><span role="img" aria-label={item.checked ? t("Completed") : t("Not completed")}>{item.checked ? <CheckSquare size={15} strokeWidth={2} /> : <Square size={15} strokeWidth={2} />}</span> {item.text}</li>)}</ul>
+          </section>}
+          {videoId && <section className="reader-video" aria-label={t("Video embed")}>
+            <div className="reader-video-frame">
+              <iframe src={`https://www.youtube-nocookie.com/embed/${videoId}`} title={preview?.title || note.title || t("YouTube video")}
+                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                allowFullScreen loading="lazy" referrerPolicy="strict-origin-when-cross-origin" />
+            </div>
+            <a className="reader-video-link" href={note.url} target="_blank" rel="noopener noreferrer"><ExternalLink size={13} strokeWidth={2} />{note.url}</a>
+          </section>}
+          {note.url && !videoId && <a className="reader-link-card" href={note.url} target="_blank" rel="noopener noreferrer">
+            {resolvedPreviewImage
+              ? <img className="reader-link-thumb" src={resolvedPreviewImage} alt="" loading="lazy" referrerPolicy="no-referrer" />
+              : <span className="reader-link-icon"><ExternalLink size={15} strokeWidth={2} /></span>}
+            <span className="reader-link-text">
+              <strong>{preview?.title || note.title || note.url}</strong>
+              <small><Globe size={11} strokeWidth={2} aria-hidden="true" />{preview?.hostname || (() => { try { return new URL(note.url).hostname; } catch { return ""; } })()} · {t("Open link")}</small>
+              {preview?.description && <span className="reader-link-description">{preview.description}</span>}
+            </span>
+          </a>}
+          {images.length > 0 && <section className="reader-media" aria-label={t("Images")}>
+            <h3 className="reader-section-title"><Images size={15} strokeWidth={2} />{t("Images")}<span>{images.length}</span></h3>
+            <div className="reader-images">{images.map((image, index) => <button key={image.id} type="button" className="reader-image-card"
+              aria-label={t("Enlarge {0}", { 0: image.filename })} onClick={() => setImageIndex(index)}>
+              <img src={image.url} alt={image.filename} loading="lazy" referrerPolicy="no-referrer" />
+              <span className="reader-image-caption"><span>{image.filename}</span><ZoomIn size={14} strokeWidth={2} /></span>
+            </button>)}</div>
+          </section>}
+          {otherAttachments.length > 0 && <section className="reader-media" aria-label={t("Attachments")}>
+            <h3 className="reader-section-title"><Paperclip size={15} strokeWidth={2} />{t("Attachments")}<span>{otherAttachments.length}</span></h3>
+            <div className="reader-files">{otherAttachments.map((a) => <a key={a.id} href={a.url} download={a.filename} className="reader-file-card">
+              <span className="reader-file-icon"><FileText size={16} strokeWidth={1.9} /></span>
+              <span className="reader-file-text"><strong>{a.filename}</strong><small>{a.mime_type}</small></span>
+              <Download size={15} strokeWidth={2} aria-hidden="true" />
+            </a>)}</div>
+          </section>}
+        </div>
+        <footer className="reader-footer">
+          <span className="reader-footer-meta">
+            <Clock size={12} strokeWidth={2} aria-hidden="true" />
+            {t("Created")} <time dateTime={note.created_at}>{formatTimestamp(note.created_at, dateFormat)}</time>
+            <span aria-hidden="true">·</span>
+            {t("Updated")} <time dateTime={note.updated_at}>{formatTimestamp(note.updated_at, dateFormat)}</time>
+          </span>
+          <div className="reader-footer-actions">
+            <button type="button" className="reader-secondary" title={t("Copy note")} onClick={() => void copyReaderContent()}>
+              {copied ? <Check size={15} strokeWidth={2.2} /> : <Copy size={15} strokeWidth={2} />}{copied ? t("Copied") : t("Copy")}
+            </button>
+            {!note.deleted_at && <button type="button" className="primary reader-edit-button" title={`${t("Edit")} (E)`} onClick={onEdit}><Pencil size={14} strokeWidth={2.1} />{t("Edit")}</button>}
+          </div>
+        </footer>
       </section>
     </div>
     {imageIndex !== null && <ImageViewer images={images} initialIndex={imageIndex} onClose={() => setImageIndex(null)} />}
@@ -327,6 +501,23 @@ function savedLayout(): NoteLayout {
   }
 }
 
+function savedDensity(): NoteDensity {
+  try {
+    return window.localStorage.getItem(DENSITY_SETTING) === "compact" ? "compact" : "comfortable";
+  } catch {
+    return "comfortable";
+  }
+}
+
+function savedFontSize(): number {
+  try {
+    const parsed = Number(window.localStorage.getItem(FONT_SIZE_SETTING));
+    return Number.isFinite(parsed) && parsed >= 12 && parsed <= 20 ? Math.round(parsed) : 16;
+  } catch {
+    return 16;
+  }
+}
+
 function formatTimestamp(value: string, formatter: Intl.DateTimeFormat): string {
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? "" : formatter.format(date);
@@ -363,10 +554,16 @@ function resolveCardImage(note: Note, preview: LinkPreview | null): CardImage | 
 
 function notePreview(note: Note, showTitle: boolean, showBody: boolean, showArchive: boolean, cardImage: CardImage | null, t: (key: MessageKey, values?: Record<string, string | number>) => string) {
   const imageAttachments = note.attachments.filter((item) => IMAGE_TYPES.includes(item.mime_type));
+  const videoId = note.url ? youtubeVideoId(note.url) : null;
+  const videoOnly = Boolean(videoId && !note.body.trim() && !note.checklist.length && !cardImage);
   return <>
     {note.pinned && <span className="pin-label"><Pin size={12} strokeWidth={2.2} aria-hidden="true" /> {t("Pinned")}</span>}
     {showArchive && note.archived && <span className="pin-label"><Archive size={12} strokeWidth={2.2} aria-hidden="true" /> {t("Archived")}</span>}
-    {showTitle && note.title && <strong>{note.title}</strong>}
+    {showTitle && <strong className={`card-title${note.title ? "" : " muted"}`}>{note.title || (note.body || note.checklist.length || cardImage || videoOnly ? t("Untitled note") : "")}</strong>}
+    {showTitle && videoOnly && <span className="card-youtube">
+      <img src={`https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`} alt="" loading="lazy" referrerPolicy="no-referrer" />
+      <span className="card-youtube-play"><Play size={16} strokeWidth={2} fill="currentColor" aria-hidden="true" /></span>
+    </span>}
     {showBody && note.body && <span className="body-preview"><NoteBody text={note.body} variant="card" /></span>}
     {note.checklist.length > 0 && <span className="checklist-preview">
       {note.checklist.map((item) => <span className={item.checked ? "checked" : ""} key={item.id}>
@@ -379,7 +576,7 @@ function notePreview(note: Note, showTitle: boolean, showBody: boolean, showArch
     {cardImage && (
       <span className="card-photo">
         <img src={cardImage.url} alt="" loading="lazy" referrerPolicy={cardImage.kind === "preview" ? "no-referrer" : undefined} />
-        {cardImage.extra > 0 && <span className="photo-count">+{cardImage.extra}</span>}
+        {cardImage.extra > 0 && <span className="photo-count"><Images size={12} strokeWidth={2} />+{cardImage.extra}</span>}
       </span>
     )}
     {note.attachments.length > imageAttachments.length && <span className="pin-label"><Paperclip size={12} strokeWidth={2.2} aria-hidden="true" /> {t("Attachments: {0}", { 0: note.attachments.length - imageAttachments.length })}</span>}
@@ -455,14 +652,6 @@ function MyKeep() {
   }, [expandedGroups]);
   const [counts, setCounts] = useState<SidebarCounts | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(() => savedSetting(SIDEBAR_SETTING, false));
-  function toggleSidebar() {
-    setSidebarCollapsed((collapsed) => {
-      const next = !collapsed;
-      try { window.localStorage.setItem(SIDEBAR_SETTING, String(next)); } catch { /* In-memory toggle still works. */ }
-      return next;
-    });
-  }
   const [notes, setNotes] = useState<Note[]>([]);
   const [hasMore, setHasMore] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -509,6 +698,7 @@ function MyKeep() {
   const [exportResult, setExportResult] = useState<BackupResult | null>(null);
   const [exportMessage, setExportMessage] = useState("");
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [labelManagerOpen, setLabelManagerOpen] = useState(false);
   const [labelsToDelete, setLabelsToDelete] = useState<string[]>([]);
   const [labelDeleteConfirm, setLabelDeleteConfirm] = useState(false);
@@ -544,6 +734,17 @@ function MyKeep() {
   const [cardShowBody, setCardShowBody] = useState(() => savedSetting(CARD_BODY_SETTING, true));
   const [theme, setTheme] = useState<Theme>(savedTheme);
   const [accent, setAccent] = useState<Accent>(savedAccent);
+  const [stylePreset, setStylePreset] = useState<StylePreset>(savedStyle);
+  const [density, setDensity] = useState<NoteDensity>(savedDensity);
+  const [fontSize, setFontSize] = useState<number>(savedFontSize);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(() => savedSetting(SIDEBAR_SETTING, false));
+  function toggleSidebar() {
+    setSidebarCollapsed((collapsed) => {
+      const next = !collapsed;
+      try { window.localStorage.setItem(SIDEBAR_SETTING, String(next)); } catch {}
+      return next;
+    });
+  }
   const [authState, setAuthState] = useState<{ checked: boolean; required: boolean; authenticated: boolean }>({
     checked: false, required: false, authenticated: false,
   });
@@ -621,38 +822,13 @@ function MyKeep() {
   }, []);
 
   useEffect(() => { notesRef.current = notes; }, [notes]);
-  useLayoutEffect(() => {
+  useEffect(() => {
     const root = mainContentRef.current;
     if (!root) return;
-    let frame = 0;
-    let width = root.getBoundingClientRect().width;
-    const scheduleLayout = () => {
-      cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => layoutNoteGrids(root, layout));
-    };
     const anchor = scrollAnchorRef.current;
     scrollAnchorRef.current = null;
-    if (anchor) {
-      layoutNoteGrids(root, layout);
-      restoreListAnchor(anchor);
-    } else {
-      scheduleLayout();
-    }
-    const observer = new ResizeObserver((entries) => {
-      const nextWidth = entries.find((entry) => entry.target === root)?.contentRect.width ?? width;
-      // Grid height changes after layout; only root width or card sizes need another pass.
-      if (nextWidth !== width || entries.some((entry) => entry.target !== root)) scheduleLayout();
-      width = nextWidth;
-    });
-    observer.observe(root);
-    root.querySelectorAll<HTMLElement>(".grid, .card").forEach((element) => observer.observe(element));
-    window.addEventListener("resize", scheduleLayout);
-    return () => {
-      observer.disconnect();
-      window.removeEventListener("resize", scheduleLayout);
-      cancelAnimationFrame(frame);
-    };
-  }, [notes, view, selecting, cardShowTitle, cardShowBody, layout]);
+    return observeNoteGrids(root, anchor);
+  }, [notes, layout, view, selecting, cardShowTitle, cardShowBody, density, fontSize]);
 
   useEffect(() => {
     const media = matchMedia("(min-width: 761px)");
@@ -689,25 +865,22 @@ function MyKeep() {
   useEffect(() => {
     applyTheme(theme);
     applyAccent(accent);
+    applyStyle(stylePreset);
+    document.documentElement.style.fontSize = `${fontSize}px`;
     try {
       window.localStorage.setItem(THEME_SETTING, theme);
       window.localStorage.setItem(ACCENT_SETTING, accent);
+      window.localStorage.setItem(STYLE_SETTING, stylePreset);
       window.localStorage.setItem(PREVIEW_SETTING, String(richLinkPreview));
       window.localStorage.setItem(CARD_TITLE_SETTING, String(cardShowTitle));
       window.localStorage.setItem(CARD_BODY_SETTING, String(cardShowBody));
       window.localStorage.setItem(REFRESH_SETTING, String(autoRefreshSeconds));
       window.localStorage.setItem(SORT_SETTING, sortOrder);
       window.localStorage.setItem(LAYOUT_SETTING, layout);
+      window.localStorage.setItem(DENSITY_SETTING, density);
+      window.localStorage.setItem(FONT_SIZE_SETTING, String(fontSize));
     } catch {}
-  }, [theme, accent, richLinkPreview, cardShowTitle, cardShowBody, autoRefreshSeconds, sortOrder, layout]);
-
-  useEffect(() => {
-    if (theme !== "system") return;
-    const media = matchMedia("(prefers-color-scheme: dark)");
-    const update = () => applyTheme(resolveTheme("system"));
-    media.addEventListener("change", update);
-    return () => media.removeEventListener("change", update);
-  }, [theme]);
+  }, [theme, accent, stylePreset, richLinkPreview, cardShowTitle, cardShowBody, autoRefreshSeconds, sortOrder, layout, density, fontSize]);
 
   useEffect(() => {
     let active = true;
@@ -1028,16 +1201,54 @@ function MyKeep() {
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.altKey || event.ctrlKey || event.metaKey || event.repeat) return;
+      if (event.key === "Escape" && shortcutsOpen) { event.preventDefault(); setShortcutsOpen(false); return; }
+      if (event.key === "Escape" && selecting) { event.preventDefault(); endSelection(); return; }
+      if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
       const target = event.target as HTMLElement | null;
       if (target && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))) return;
-      if (!authReady || draft || readingNote || viewerImageId || settingsOpen || labelManagerOpen || importOpen || exportOpen || bulkLabelsOpen) return;
+      if (draft || readingNote || settingsOpen || labelManagerOpen || importOpen || exportOpen || bulkLabelsOpen
+        || viewerImageId || shortcutsOpen || !authReady) return;
       if (event.key === ",") { event.preventDefault(); setSettingsOpen(true); }
-      else if (event.key === "\\" && window.matchMedia("(min-width: 761px)").matches) { event.preventDefault(); toggleSidebar(); }
+      else if (event.key === "\\") { event.preventDefault(); toggleSidebar(); }
+      else if (view === "trash") return;
+      else if (event.key === "n" || event.key === "N") { event.preventDefault(); openEditor(); }
+      else if (event.key === "/") { event.preventDefault(); setMobileSearchOpen(true); requestAnimationFrame(() => searchInputRef.current?.focus()); }
+      else if (event.key === "?") { event.preventDefault(); setShortcutsOpen(true); }
+      else if (event.key === "r" || event.key === "R") { event.preventDefault(); refreshCurrent(); }
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [authReady, draft, readingNote, viewerImageId, settingsOpen, labelManagerOpen, importOpen, exportOpen, bulkLabelsOpen]);
+  }, [shortcutsOpen, draft, readingNote, settingsOpen, labelManagerOpen, importOpen, exportOpen,
+    bulkLabelsOpen, viewerImageId, authReady, view, selecting]);
+
+  const [tooltip, setTooltip] = useState<{ text: string; left: number; top: number } | null>(null);
+  useEffect(() => {
+    const show = (event: Event) => {
+      const el = (event.target as HTMLElement | null)?.closest<HTMLElement>("[data-tooltip]");
+      if (!el?.dataset.tooltip) { setTooltip(null); return; }
+      const r = el.getBoundingClientRect();
+      const maxWidth = Math.min(240, window.innerWidth - 24);
+      const left = r.left > window.innerWidth / 2
+        ? Math.max(12, r.left - maxWidth - 10)
+        : Math.min(r.right + 10, window.innerWidth - maxWidth - 12);
+      setTooltip({ text: el.dataset.tooltip, left, top: Math.max(20, Math.min(r.top + r.height / 2, window.innerHeight - 20)) });
+    };
+    const hide = (event?: Event) => {
+      const next = (event as MouseEvent | undefined)?.relatedTarget as Element | null;
+      if (next?.closest?.("[data-tooltip]")) return;
+      setTooltip(null);
+    };
+    document.addEventListener("mouseover", show);
+    document.addEventListener("focusin", show);
+    document.addEventListener("mouseout", hide);
+    document.addEventListener("focusout", hide);
+    return () => {
+      document.removeEventListener("mouseover", show);
+      document.removeEventListener("focusin", show);
+      document.removeEventListener("mouseout", hide);
+      document.removeEventListener("focusout", hide);
+    };
+  }, []);
 
   useEffect(() => {
     if (!labelMenuOpen) return;
@@ -1068,10 +1279,10 @@ function MyKeep() {
     setShowBodyPreview(false);
   }
 
-  function requestCloseEditor() {
+  function requestCloseEditor(confirmUnsaved = false) {
     const changed = draft && (JSON.stringify({ draft, labels: selectedLabels }) !== editorBaselineRef.current
       || pendingImagesRef.current.length > 0);
-    if (changed && !window.confirm(t("You have unsaved changes. Close without saving?"))) return;
+    if (confirmUnsaved && changed && !window.confirm(t("You have unsaved changes. Close without saving?"))) return;
     closeEditor();
   }
 
@@ -1925,6 +2136,7 @@ function MyKeep() {
     const remainingDays = view === "trash" ? trashRemainingDays(note.deleted_at) : null;
     const createdDate = formatTimestamp(note.created_at, cardDateFormat);
     const selected = selectedNoteIds.has(note.id);
+    const videoOnly = Boolean(note.url && youtubeVideoId(note.url) && !note.body.trim() && !note.checklist.length && !contentImage);
     return (
       <article className={`card${selected ? " selected-card" : ""}`} data-color={note.color} data-note-id={note.id} key={note.id}
         onClick={() => selecting ? toggleNoteSelection(note.id) : setReadingNote(note)}>
@@ -1933,23 +2145,19 @@ function MyKeep() {
         {view === "trash" || selecting
           ? <div className="card-content">{notePreview(note, cardShowTitle, cardShowBody, Boolean(labelFilter), contentImage, t)}</div>
           : <button className="card-content" onClick={(event) => { event.stopPropagation(); setReadingNote(note); }} aria-label={t("Read {0}", { 0: note.title || t("Untitled note") })}>{notePreview(note, cardShowTitle, cardShowBody, Boolean(labelFilter), contentImage, t)}</button>}
-        {note.url && (visiblePreview
-          ? <a className="link-preview" href={note.url} target="_blank" rel="noopener noreferrer"
-              tabIndex={selecting ? -1 : undefined} onClick={(event) => { event.stopPropagation(); if (selecting) event.preventDefault(); }}
-              onAuxClick={selecting ? (event) => event.preventDefault() : undefined}>
+        {!videoOnly && note.url && (visiblePreview
+          ? <div className="link-preview">
               {cardImage?.kind === "preview" && <span className="link-preview-photo">
                 <img src={cardImage.url} alt="" loading="lazy" referrerPolicy="no-referrer" />
-                {cardImage.extra > 0 && <span className="photo-count">+{cardImage.extra}</span>}
+                {cardImage.extra > 0 && <span className="photo-count"><Images size={12} strokeWidth={2} />+{cardImage.extra}</span>}
               </span>}
               <span className="link-preview-details">
                 <strong>{displayLinkTitle(visiblePreview, note.title)}</strong>
-                <small>{visiblePreview.hostname}</small>
+                <small><Link2 size={11} strokeWidth={2} aria-hidden="true" />{visiblePreview.hostname}</small>
                 {visiblePreview.description && <span>{visiblePreview.description}</span>}
               </span>
-            </a>
-          : <a className="note-link" href={note.url} target="_blank" rel="noopener noreferrer"
-              tabIndex={selecting ? -1 : undefined} onClick={(event) => { event.stopPropagation(); if (selecting) event.preventDefault(); }}
-              onAuxClick={selecting ? (event) => event.preventDefault() : undefined}>{note.url}</a>)}
+            </div>
+          : <div className="note-link"><Link2 size={13} strokeWidth={2} aria-hidden="true" /><span>{note.url}</span></div>)}
         {remainingDays !== null && <p className="trash-countdown">
           {remainingDays > 0 ? t("{0} days until permanent deletion", { 0: countFormat.format(remainingDays) }) : t("Permanent deletion soon")}
         </p>}
@@ -2045,17 +2253,21 @@ function MyKeep() {
   }
 
   return (
-    <main className={`app${selecting ? " selecting" : ""}`} data-sidebar={sidebarCollapsed ? "collapsed" : "expanded"}>
+    <main className={`app${selecting ? " selecting" : ""}`} data-density={density} data-sidebar={sidebarCollapsed ? "collapsed" : "expanded"}>
       <header className="topbar">
         <div className="brand">
           <button type="button" className="menu-toggle" aria-label={t("Open menu")} aria-controls="sidebar" aria-expanded={menuOpen} onClick={() => setMenuOpen(true)}><Menu size={20} strokeWidth={2} /></button>
           <h1><button type="button" className="home-button" onClick={goHome} title={t("Go to Notes")}>MyKeep</button></h1>
+          <span className="mode-dot dotted" title={t(THEME_LABELS[theme])} aria-label={t(THEME_LABELS[theme])} />
         </div>
         <div className={`search-field${mobileSearchOpen || searchInput ? " open" : ""}`}>
-          <label htmlFor="note-search">{t("Search")}</label>
+          <label className="sr-only" htmlFor="note-search">{t("Search")}</label>
           <div className="search-input-wrap">
+            <Search size={16} strokeWidth={2} className="search-field-icon" aria-hidden="true" />
             <input id="note-search" ref={searchInputRef} type="search" value={searchInput} maxLength={200} placeholder={t("Title, body or URL")} onCompositionStart={() => setSearchComposing(true)} onCompositionEnd={() => setSearchComposing(false)} onChange={(event) => setSearchInput(event.target.value)} />
-            {searchInput.length > 0 && <button type="button" className="search-clear" aria-label={t("Clear search")} title={t("Clear search")} onClick={() => { setSearchInput(""); setSearch(""); searchInputRef.current?.focus(); }}>×</button>}
+            {searchInput.length > 0
+              ? <button type="button" className="search-clear" aria-label={t("Clear search")} title={t("Clear search")} onClick={() => { setSearchInput(""); setSearch(""); searchInputRef.current?.focus(); }}><X size={16} strokeWidth={2} /></button>
+              : <kbd className="search-kbd" aria-hidden="true">/</kbd>}
           </div>
         </div>
         <div className="header-actions">
@@ -2075,7 +2287,6 @@ function MyKeep() {
           <button type="button" className={`icon-button${selecting ? " active" : ""}`} aria-label={selecting ? t("Exit selection mode") : t("Select notes")}
             title={selecting ? t("Exit selection") : t("Select")} aria-pressed={selecting} disabled={working || (!selecting && loading)}
             onClick={() => { if (selecting) endSelection(); else { setSelecting(true); setBulkResult(null); } }}><CheckSquare size={18} strokeWidth={1.9} /></button>
-          <button type="button" className="icon-button" aria-label={t("Refresh")} title={t("Refresh")} onClick={refreshCurrent}><RefreshCw size={18} strokeWidth={1.9} /></button>
           {view !== "trash" && <button type="button" className="primary new-note" aria-label={t("New note")} onClick={() => openEditor()}><Plus className="new-note-icon" size={16} strokeWidth={2.2} /><span className="new-note-text"> {t("New note")}</span></button>}
         </div>
       </header>
@@ -2083,7 +2294,9 @@ function MyKeep() {
       {menuOpen && <button type="button" className="sidebar-scrim" aria-label={t("Close menu")} onClick={() => setMenuOpen(false)} />}
       <div className="app-layout">
         <aside id="sidebar" ref={sidebarRef} className={`sidebar${menuOpen ? " open" : ""}`} aria-label={t("Sidebar")}>
-          <div className="sidebar-title">MyKeep</div>
+          <div className="sidebar-title">
+            <button type="button" className="icon-button sidebar-close" aria-label={t("Close menu")} onClick={() => setMenuOpen(false)}><X size={18} strokeWidth={2} /></button>
+          </div>
           <nav className="sidebar-nav" aria-label={t("Note views")}>
             {([
               ["active", <Lightbulb size={17} strokeWidth={1.9} />, t("Notes")],
@@ -2091,7 +2304,7 @@ function MyKeep() {
               ["unlabeled", <Tag size={17} strokeWidth={1.9} />, t("Unlabeled")],
               ["archived", <Archive size={17} strokeWidth={1.9} />, t("Archive")],
               ["trash", <Trash2 size={17} strokeWidth={1.9} />, t("Trash")],
-            ] as const).map(([itemView, icon, name]) => <button type="button" key={itemView}
+            ] as const).map(([itemView, icon, name]) => <button type="button" key={itemView} data-tooltip={name}
               className={view === itemView && !labelFilter ? "selected" : ""}
               aria-current={view === itemView && !labelFilter ? "page" : undefined} onClick={() => selectView(itemView)}>
               <span aria-hidden="true">{icon}</span><span className="nav-name">{name}</span>
@@ -2102,41 +2315,58 @@ function MyKeep() {
             <h2>{t("Labels")}</h2>
             <nav className="sidebar-nav" aria-label={t("Labels")}>
               <GroupedLabels labels={availableLabels} groups={labelGroups} details={labelDetails} expanded={expandedGroups} onToggle={toggleGroup}
-                renderLabel={(name) => <button type="button" className={view === "active" && labelFilter === name ? "selected" : ""} aria-current={view === "active" && labelFilter === name ? "page" : undefined} onClick={() => selectLabel(name)} key={name} title={name}>
+                renderLabel={(name) => <button type="button" className={view === "active" && labelFilter === name ? "selected" : ""} aria-current={view === "active" && labelFilter === name ? "page" : undefined} onClick={() => selectLabel(name)} key={name} data-tooltip={name}>
                 <span aria-hidden="true"><Tag size={16} strokeWidth={1.8} /></span><span className="nav-name">{name}</span>
                 <span className="nav-count">{counts ? countFormat.format(Object.hasOwn(counts.labels, name) ? counts.labels[name] : 0) : "—"}</span>
               </button>} />
-              <button type="button" onClick={openLabelManager}><SettingsIcon /><span className="nav-name">{t("Manage labels")}</span></button>
+              <button type="button" onClick={openLabelManager} data-tooltip={t("Manage labels")}><Tags size={16} strokeWidth={1.8} aria-hidden="true" /><span className="nav-name">{t("Manage labels")}</span></button>
             </nav>
           </div>
           <div className="sidebar-footer">
-            {authState.required && <button type="button" aria-label={t("Log out")} onClick={() => { setMenuOpen(false); void handleLogout(); }}>
+            {authState.required && <button type="button" data-tooltip={t("Log out")} aria-label={t("Log out")} onClick={() => { setMenuOpen(false); void handleLogout(); }}>
               <Lock size={17} strokeWidth={1.9} aria-hidden="true" /><span className="sidebar-footer-text">{t("Log out")}</span>
             </button>}
-            <button type="button" aria-label={t("Settings")} onClick={() => { setMenuOpen(false); setSettingsOpen(true); }}>
+            <button type="button" data-tooltip={`${t("Settings")} (,)`} aria-label={t("Settings")} onClick={() => { setMenuOpen(false); setSettingsOpen(true); }}>
               <SettingsIcon /><span className="sidebar-footer-text">{t("Settings")}</span><kbd className="sidebar-kbd">,</kbd>
             </button>
-            <button type="button" aria-label={t("Import")} onClick={() => { setMenuOpen(false); setImportKind(null); setImportOpen(true); }}>
-              <Upload size={17} strokeWidth={1.9} aria-hidden="true" /><span className="sidebar-footer-text">{t("Import")}</span>
-            </button>
-            <button type="button" aria-label={t("Export")} disabled={exporting || importing} onClick={() => { setMenuOpen(false); setExportOpen(true); void exportAll(); }}>
-              <Download size={17} strokeWidth={1.9} aria-hidden="true" /><span className="sidebar-footer-text">{t("Export")}</span>
-            </button>
-            <button type="button" className="sidebar-collapse-toggle" aria-label={sidebarCollapsed ? t("Expand sidebar") : t("Collapse sidebar")} aria-expanded={!sidebarCollapsed} onClick={toggleSidebar}>
+            <button type="button" className="sidebar-collapse-toggle" aria-label={sidebarCollapsed ? t("Expand sidebar") : t("Collapse sidebar")}
+              data-tooltip={sidebarCollapsed ? t("Expand sidebar") : t("Collapse sidebar")} aria-expanded={!sidebarCollapsed} onClick={toggleSidebar}>
               <ChevronLeft size={17} strokeWidth={2} aria-hidden="true" /><span className="sidebar-footer-text">{sidebarCollapsed ? t("Expand sidebar") : t("Collapse sidebar")}</span><kbd className="sidebar-kbd">\</kbd>
             </button>
           </div>
         </aside>
         <div className="main-content" ref={mainContentRef}>
       {(pullDistance > 0 || pullRefreshing) && <div className="pull-indicator" role="status" style={{ height: pullRefreshing ? 38 : Math.min(pullDistance, 80) }}><RefreshCw size={14} strokeWidth={2} /> {pullRefreshing ? t("Refreshing…") : pullDistance >= 70 ? t("Release to refresh") : t("Pull to refresh")}</div>}
-      <ListFilters
+      {selecting ? <section className="bulk-toolbar" aria-label={t("Bulk actions")}>
+        <div className="bulk-selection-controls">
+          <strong aria-live="polite" title={t("{0} selected", { 0: countFormat.format(selectedNoteIds.size) })}><CheckSquare size={14} strokeWidth={2} />{countFormat.format(selectedNoteIds.size)}<span className="bulk-selected-word"> {t("selected")}</span></strong>
+          <button type="button" disabled={working || loading} onClick={() => setSelectedNoteIds(new Set(notes.map((note) => note.id)))}><CheckSquare size={13} strokeWidth={2} />{t("Select all")}</button>
+          <button type="button" disabled={working || !selectedNoteIds.size} onClick={() => setSelectedNoteIds(new Set())}><X size={13} strokeWidth={2} />{t("Deselect")}</button>
+        </div>
+        <div className="bulk-operation-controls">
+          {view === "trash" ? <>
+            <button type="button" disabled={working || !selectedNoteIds.size} onClick={() => void runBulk("restore")}><RotateCcw size={14} strokeWidth={2} />{t("Restore")}</button>
+            <button type="button" className="bulk-danger" disabled={working || !selectedNoteIds.size} onClick={() => void runBulk("permanent")}><Trash2 size={14} strokeWidth={2} />{t("Delete permanently")}</button>
+          </> : <>
+            {view === "active" && labelFilter && <button type="button" disabled={working || !selectedNoteIds.size} onClick={() => void runBulk("removeLabel")}><Tag size={14} strokeWidth={2} />{t("Remove this label")}</button>}
+            {labelFilter ? <>
+              <button type="button" disabled={working || !selectedActiveCount} onClick={() => void runBulk("archive")}><Archive size={14} strokeWidth={2} />{t("Archive")}</button>
+              <button type="button" disabled={working || !selectedArchivedCount} onClick={() => void runBulk("unarchive")}><ArchiveRestore size={14} strokeWidth={2} />{t("Move to Notes")}</button>
+            </> : <button type="button" disabled={working || !selectedNoteIds.size} onClick={() => void runBulk(view === "archived" ? "unarchive" : "archive")}>{view === "archived" ? <ArchiveRestore size={14} strokeWidth={2} /> : <Archive size={14} strokeWidth={2} />}{view === "archived" ? t("Move to Notes") : t("Archive")}</button>}
+            <button type="button" disabled={working || !selectedNoteIds.size} onClick={() => { setBulkLabels([]); setBulkLabelsOpen(true); }}><Tag size={14} strokeWidth={2} />{labelFilter ? t("Add other labels") : t("Labels")}</button>
+            <button type="button" className="bulk-danger" disabled={working || !selectedNoteIds.size} onClick={() => void runBulk("trash")}><Trash2 size={14} strokeWidth={2} />{t("Trash")}</button>
+          </>}
+          <button type="button" className="bulk-done" disabled={working} title={`${t("Done")} (Esc)`} onClick={endSelection}><Check size={14} strokeWidth={2.2} />{t("Done")}</button>
+          {working && <span role="status">{t("Working…")}</span>}
+        </div>
+      </section> : <ListFilters
         dates={dateRange}
         onDates={setDateRange}
         selectedLabel={labelFilter}
         onClearLabel={() => setLabelFilter("")}
         sortControl={
-          <div className="list-toolbar">
-            <ArrowUpDown size={14} strokeWidth={2} aria-hidden="true" />
+          <div className="list-toolbar" title={t("Sort notes")}>
+            <span className="sort-icon" aria-hidden="true"><ArrowDown size={14} strokeWidth={2.2} className={sortOrder.endsWith("asc") ? "asc" : ""} /></span>
             <label className="sr-only" htmlFor="note-sort">{t("Sort")}</label>
             <select id="note-sort" aria-label={t("Sort")} value={sortOrder} onChange={(event) => setSortOrder(event.target.value as NoteSort)}>
               <option value="updated_desc">{t("Updated (newest first)")}</option>
@@ -2144,29 +2374,53 @@ function MyKeep() {
               <option value="created_desc">{t("Created (newest first)")}</option>
               <option value="created_asc">{t("Created (oldest first)")}</option>
             </select>
-            <ChevronDown size={14} strokeWidth={2} aria-hidden="true" />
+            <ChevronDown size={13} strokeWidth={2} aria-hidden="true" />
           </div>
         }
-      />
+      />}
       {view === "trash" && <div className="trash-header">
         <p>{t("Notes in Trash are permanently deleted after 30 days.")}</p>
         <button type="button" className="danger" disabled={working || importing || exporting || !counts?.views.trash} onClick={() => void clearTrash()}>{t("Empty Trash")}</button>
       </div>}
-      {bulkResult && <p className={bulkResult.failed ? "error" : "bulk-result"} role={bulkResult.failed ? "alert" : "status"}>{uiMessage(bulkResult.message)}</p>}
-      {error && !draft && <p className="error" role="alert">{uiMessage(error)}</p>}
-      {!loading && notes.length === 0 && <p className="empty">{search.trim() || labelFilter || dateRange.from || dateRange.to ? t("No matching notes.") : view === "active" ? t("No notes yet.") : view === "pinned" ? t("No pinned notes.") : view === "unpinned" ? t("No unpinned notes.") : view === "unlabeled" ? t("No unlabeled notes.") : view === "imageless" ? t("No notes without images.") : view === "archived" ? t("Archive is empty.") : t("Trash is empty.")}</p>}
+      {bulkResult && <p className={bulkResult.failed ? "error" : "bulk-result"} role={bulkResult.failed ? "alert" : "status"}>
+        {bulkResult.failed ? <AlertCircle size={16} strokeWidth={2} /> : <CheckCircle2 size={16} strokeWidth={2} />}
+        <span>{uiMessage(bulkResult.message)}</span>
+        <button type="button" className="message-dismiss" aria-label={t("Dismiss")} onClick={() => setBulkResult(null)}><X size={14} strokeWidth={2.2} /></button>
+      </p>}
+      {error && !draft && <p className="error" role="alert"><AlertCircle size={16} strokeWidth={2} /><span>{uiMessage(error)}</span></p>}
+      {!loading && notes.length === 0 && (() => {
+        const filtered = Boolean(search.trim() || labelFilter || dateRange.from || dateRange.to);
+        const message = filtered ? t("No matching notes.") : view === "active" ? t("No notes yet.") : view === "pinned" ? t("No pinned notes.") : view === "unpinned" ? t("No unpinned notes.") : view === "unlabeled" ? t("No unlabeled notes.") : view === "imageless" ? t("No notes without images.") : view === "archived" ? t("Archive is empty.") : t("Trash is empty.");
+        return <div className="empty-state" role="status">
+          <div className="empty-icon" aria-hidden="true">{filtered ? <Search size={26} strokeWidth={1.9} /> : <Lightbulb size={26} strokeWidth={1.9} />}</div>
+          <h2>{message}</h2>
+          {!filtered && view === "active" && <>
+            <p>{t("Capture a thought, organize with labels, or bring in an existing backup.")}</p>
+            <div className="empty-actions">
+              <button type="button" className="primary" onClick={() => openEditor()}><Plus size={16} strokeWidth={2.2} />{t("New note")}</button>
+              <button type="button" className="secondary" onClick={() => { setImportKind(null); setImportOpen(true); }}>{t("Import backup")}</button>
+            </div>
+          </>}
+        </div>;
+      })()}
 
-      {view === "trash" ? (
+      {view === "trash" ? <>
+        <div className="note-section-heading"><Trash2 size={14} strokeWidth={2} aria-hidden="true" /><h2>{t("Trash notes")}</h2><span>{countFormat.format(notes.length)}</span></div>
         <section className={`grid${layout === "list" ? " list-layout" : ""}`} aria-label={t("Trash notes")}>{notes.map(renderNoteCard)}</section>
-      ) : <>
-        {pinnedNotes.length > 0 && <section className={`grid${layout === "list" ? " list-layout" : ""}`} data-pinned aria-label={t("Pinned notes")}>{pinnedNotes.map(renderNoteCard)}</section>}
-        {pinnedNotes.length > 0 && otherNotes.length > 0 && <div className="note-section-separator" aria-hidden="true" />}
-        {otherNotes.length > 0 && <section className={`grid${layout === "list" ? " list-layout" : ""}`} aria-label={view === "active" ? t("Notes") : view === "unpinned" ? t("Unpinned notes") : view === "unlabeled" ? t("Unlabeled notes") : view === "imageless" ? t("Notes without images") : t("Archived notes")}>{otherNotes.map(renderNoteCard)}</section>}
+      </> : <>
+        {pinnedNotes.length > 0 && <>
+          <div className="note-section-heading"><Pin size={14} strokeWidth={2} aria-hidden="true" /><h2>{t("Pinned")}</h2><span>{countFormat.format(pinnedNotes.length)}</span></div>
+          <section className={`grid${layout === "list" ? " list-layout" : ""}`} aria-label={t("Pinned notes")}>{pinnedNotes.map(renderNoteCard)}</section>
+        </>}
+        {otherNotes.length > 0 && <>
+          <div className="note-section-heading"><Lightbulb size={14} strokeWidth={2} aria-hidden="true" /><h2>{view === "active" ? t("Notes") : view === "pinned" ? t("Unpinned notes") : view === "unpinned" ? t("Unpinned notes") : view === "unlabeled" ? t("Unlabeled notes") : view === "imageless" ? t("Notes without images") : t("Archived notes")}</h2><span>{countFormat.format(otherNotes.length)}</span></div>
+          <section className={`grid${layout === "list" ? " list-layout" : ""}`} aria-label={view === "active" ? t("Notes") : view === "unpinned" ? t("Unpinned notes") : view === "unlabeled" ? t("Unlabeled notes") : view === "imageless" ? t("Notes without images") : t("Archived notes")}>{otherNotes.map(renderNoteCard)}</section>
+        </>}
       </>}
 
       {(loading || loadingMore) && <p className="status">{t("Loading…")}</p>}
       {moreError && <div className="status">
-        <p className="error" role="alert">{uiMessage(moreError)}</p>
+        <p className="error" role="alert"><AlertCircle size={16} strokeWidth={2} />{uiMessage(moreError)}</p>
         <button type="button" className="primary" disabled={loading || loadingMore} onClick={() => {
           pageLoadFailedRef.current = false;
           void loadMore();
@@ -2176,38 +2430,15 @@ function MyKeep() {
         </div>
       </div>
 
-      {selecting && <section className="bulk-toolbar" aria-label={t("Bulk actions")}>
-        <div className="bulk-selection-controls">
-          <strong aria-live="polite">{t("{0} selected", { 0: countFormat.format(selectedNoteIds.size) })}</strong>
-          <button type="button" disabled={working || loading} onClick={() => setSelectedNoteIds(new Set(notes.map((note) => note.id)))}>{t("Select all")}</button>
-          <button type="button" disabled={working || !selectedNoteIds.size} onClick={() => setSelectedNoteIds(new Set())}>{t("Deselect all")}</button>
-          <button type="button" disabled={working} onClick={endSelection}>{t("Done")}</button>
-        </div>
-        <div className="bulk-operation-controls">
-          {view === "trash" ? <>
-            <button type="button" disabled={working || !selectedNoteIds.size} onClick={() => void runBulk("restore")}>{t("Restore")}</button>
-            <button type="button" className="bulk-danger" disabled={working || !selectedNoteIds.size} onClick={() => void runBulk("permanent")}>{t("Delete permanently")}</button>
-          </> : <>
-            {view === "active" && labelFilter && <button type="button" disabled={working || !selectedNoteIds.size} onClick={() => void runBulk("removeLabel")}>{t("Remove this label")}</button>}
-            {labelFilter ? <>
-              <button type="button" disabled={working || !selectedActiveCount} onClick={() => void runBulk("archive")}>{t("Archive")}</button>
-              <button type="button" disabled={working || !selectedArchivedCount} onClick={() => void runBulk("unarchive")}>{t("Move to Notes")}</button>
-            </> : <button type="button" disabled={working || !selectedNoteIds.size} onClick={() => void runBulk(view === "archived" ? "unarchive" : "archive")}>{view === "archived" ? t("Move to Notes") : t("Archive")}</button>}
-            <button type="button" disabled={working || !selectedNoteIds.size} onClick={() => { setBulkLabels([]); setBulkLabelsOpen(true); }}>{labelFilter ? t("Add other labels") : t("Labels")}</button>
-            <button type="button" className="bulk-danger" disabled={working || !selectedNoteIds.size} onClick={() => void runBulk("trash")}>{t("Trash")}</button>
-          </>}
-          {working && <span role="status">{t("Working…")}</span>}
-        </div>
-      </section>}
-
       {undoAction && <div className="snackbar" role="status" aria-atomic="true">
+        {undoAction.undo ? <AlertCircle size={16} strokeWidth={2} /> : <CheckCircle2 size={16} strokeWidth={2} />}
         <span>{uiMessage(undoAction.message)}</span>
         {undoAction.undo && <button type="button" disabled={working || undoing} onClick={() => void undoLastAction()}>{t("Undo")}</button>}
       </div>}
 
       {bulkLabelsOpen && <div className="overlay" onMouseDown={(event) => { if (event.target === event.currentTarget && !working && !creatingStandaloneLabel) setBulkLabelsOpen(false); }}>
         <section className="utility-modal" role="dialog" aria-modal="true" aria-label={t("Add labels to selected notes")}>
-          <div className="editor-heading"><h2>{t("Add labels")}</h2><button type="button" className="close" aria-label={t("Close")} disabled={working || creatingStandaloneLabel} onClick={() => setBulkLabelsOpen(false)}>×</button></div>
+          <div className="editor-heading"><h2>{t("Add labels")}</h2><button type="button" className="close" aria-label={t("Close")} disabled={working || creatingStandaloneLabel} onClick={() => setBulkLabelsOpen(false)}><X size={18} strokeWidth={2} /></button></div>
           <LabelCreator disabled={working || creatingStandaloneLabel || bulkLabels.length >= 50} onCreate={(name) => createStandaloneLabel(name, true)} />
           <div className="label-manager-list">
             <GroupedLabels labels={availableLabels} groups={labelGroups} details={labelDetails}
@@ -2223,72 +2454,113 @@ function MyKeep() {
       </div>}
 
       {settingsOpen && <div className="overlay" onMouseDown={(event) => { if (event.target === event.currentTarget) setSettingsOpen(false); }}>
-        <section className="utility-modal settings-modal" role="dialog" aria-modal="true" aria-label={t("Settings")}>
+        <section className="utility-modal" role="dialog" aria-modal="true" aria-label={t("Settings")}>
           <div className="editor-heading"><h2>{t("Settings")}</h2><button type="button" className="close" aria-label={t("Close")} onClick={() => setSettingsOpen(false)}><X size={18} strokeWidth={2} /></button></div>
           <div className="settings-section">
-            <h3 className="settings-section-title">{t("Notes & display")}</h3>
-            <label className="setting-row"><input type="checkbox" checked={richLinkPreview} onChange={(event) => setRichLinkPreview(event.target.checked)} />{t("Rich link previews")}</label>
-            <label className="setting-row"><input type="checkbox" checked={cardShowTitle} onChange={(event) => setCardShowTitle(event.target.checked)} />{t("Show titles")}</label>
-            <label className="setting-row"><input type="checkbox" checked={cardShowBody} onChange={(event) => setCardShowBody(event.target.checked)} />{t("Show body text")}</label>
-          </div>
-          <div className="settings-section">
             <h3 className="settings-section-title">{t("Appearance")}</h3>
-            <label className="setting-row">{t("Theme")}
-              <select value={theme} onChange={(event) => setTheme(event.target.value as Theme)}>
-                <option value="light">{t("Light")}</option>
-                <option value="dark">{t("Dark")}</option>
-                <option value="system">{t("System")}</option>
-              </select>
-            </label>
+            <div className="style-grid" role="radiogroup" aria-label={t("Interface style")}>
+              {STYLE_OPTIONS.map((option) => (
+                <button key={option} type="button" role="radio" aria-checked={stylePreset === option}
+                  className={`style-option${stylePreset === option ? " selected" : ""}`} data-style-option={option}
+                  onClick={() => setStylePreset(option)}>
+                  <span className="style-preview" aria-hidden="true"><i /><i /></span>
+                  <span>{t(STYLE_LABELS[option])}</span>
+                </button>
+              ))}
+            </div>
+            <div className="theme-grid" role="radiogroup" aria-label={t("Theme")}>
+              {THEME_OPTIONS.map((option) => (
+                <button key={option} type="button" role="radio" aria-checked={theme === option}
+                  className={`theme-option${theme === option ? " selected" : ""}`} data-theme-option={option}
+                  onClick={() => setTheme(option)}>
+                  <span className="theme-preview" aria-hidden="true"><i /><i /><i /><span className="dotted-dot" /></span>
+                  <span>{t(THEME_LABELS[option])}</span>
+                </button>
+              ))}
+            </div>
             <div className="setting-row accent-row">
               <span>{t("Accent color")}</span>
               <div className="accent-swatches" role="radiogroup" aria-label={t("Accent color")}>
                 {ACCENT_OPTIONS.map((option) => (
-                  <button
-                    key={option}
-                    type="button"
-                    role="radio"
-                    aria-checked={accent === option}
-                    aria-label={option}
-                    title={option.charAt(0).toUpperCase() + option.slice(1)}
+                  <button key={option} type="button" role="radio" aria-checked={accent === option}
+                    aria-label={option} data-tooltip={option.charAt(0).toUpperCase() + option.slice(1)}
                     className={`accent-swatch${accent === option ? " selected" : ""}`}
-                    data-accent-option={option}
-                    onClick={() => setAccent(option)}
-                  />
+                    data-accent-option={option} onClick={() => setAccent(option)}>
+                    {accent === option && <Check size={13} strokeWidth={2.8} />}
+                  </button>
                 ))}
               </div>
             </div>
           </div>
           <div className="settings-section">
-            <h3 className="settings-section-title">{t("Layout & refresh")}</h3>
-            <label className="setting-row">{t("Layout")}
-              <select value={layout} onChange={(event) => setLayout(event.target.value as NoteLayout)}>
-                <option value="grid">{t("Grid")}</option>
-                <option value="list">{t("List")}</option>
-              </select>
-            </label>
-            <label className="setting-row">{t("Auto-refresh interval")}
-              <select value={autoRefreshSeconds} onChange={(event) => {
-                setAutoRefreshSeconds(REFRESH_SECONDS.find((seconds) => String(seconds) === event.target.value) ?? 30);
-              }}>
-                {REFRESH_SECONDS.map((seconds) => <option key={seconds} value={seconds}>{t("{0} seconds", { 0: countFormat.format(seconds) })}</option>)}
-              </select>
-            </label>
+            <h3 className="settings-section-title">{t("Notes & display")}</h3>
+            <label className="setting-row"><input type="checkbox" checked={richLinkPreview} onChange={(event) => setRichLinkPreview(event.target.checked)} /><Link2 size={16} strokeWidth={1.9} aria-hidden="true" />{t("Rich link previews")}</label>
+            <label className="setting-row"><input type="checkbox" checked={cardShowTitle} onChange={(event) => setCardShowTitle(event.target.checked)} /><Heading1 size={16} strokeWidth={1.9} aria-hidden="true" />{t("Show titles")}</label>
+            <label className="setting-row"><input type="checkbox" checked={cardShowBody} onChange={(event) => setCardShowBody(event.target.checked)} /><AlignLeft size={16} strokeWidth={1.9} aria-hidden="true" />{t("Show body text")}</label>
+            <div className="settings-inline-grid">
+              <label className="setting-row">{t("Layout")}
+                <select value={layout} onChange={(event) => setLayout(event.target.value as NoteLayout)}>
+                  <option value="grid">{t("Grid")}</option>
+                  <option value="list">{t("List")}</option>
+                </select>
+              </label>
+              <label className="setting-row">{t("Card density")}
+                <select value={density} onChange={(event) => setDensity(event.target.value as NoteDensity)}>
+                  <option value="comfortable">{t("Comfortable")}</option>
+                  <option value="compact">{t("Compact")}</option>
+                </select>
+              </label>
+            </div>
+            <div className="setting-row">
+              <span>{t("Font size")}</span>
+              <div className="font-stepper">
+                <button type="button" aria-label={t("Decrease font size")} disabled={fontSize <= 12} onClick={() => setFontSize((size) => Math.max(12, size - 1))}><Minus size={14} strokeWidth={2.2} /></button>
+                <input type="number" aria-label={t("Font size")} min={12} max={20} step={1} value={fontSize} onChange={(event) => {
+                  const parsed = Number(event.target.value);
+                  if (Number.isFinite(parsed)) setFontSize(Math.max(12, Math.min(20, Math.round(parsed))));
+                }} />
+                <span className="font-unit">px</span>
+                <button type="button" aria-label={t("Increase font size")} disabled={fontSize >= 20} onClick={() => setFontSize((size) => Math.min(20, size + 1))}><Plus size={14} strokeWidth={2.2} /></button>
+              </div>
+            </div>
+            <div className="setting-row settings-refresh-row">
+              <label className="settings-inline-label">{t("Auto-refresh interval")}
+                <select value={autoRefreshSeconds} onChange={(event) => {
+                  setAutoRefreshSeconds(REFRESH_SECONDS.find((seconds) => String(seconds) === event.target.value) ?? 30);
+                }}>
+                  {REFRESH_SECONDS.map((seconds) => <option key={seconds} value={seconds}>{t("{0} seconds", { 0: countFormat.format(seconds) })}</option>)}
+                </select>
+              </label>
+              <button type="button" className="secondary-button settings-refresh-button" disabled={working || loading} onClick={() => { setSettingsOpen(false); refreshCurrent(); }}>
+                <RefreshCw size={14} strokeWidth={2} aria-hidden="true" />{t("Refresh")}
+              </button>
+            </div>
           </div>
           <div className="settings-section">
             <h3 className="settings-section-title">{t("Backup & tools")}</h3>
-            <section className="backup-record" aria-label={t("Backup record on this device")}>
-              <strong>{t("Backup record on this device")}</strong>
-              {lastBackup ? <>
-                <p><time dateTime={lastBackup.at}>{formatTimestamp(lastBackup.at, editorDateFormat)}</time><br />
-                  {lastBackup.method === "file" ? t("ZIP file write completed") : t("ZIP generated; download started")}</p>
-                <p>{t("Notes")}: {countFormat.format(lastBackup.notes)} / {t("Attachments failed")}: {countFormat.format(lastBackup.attachmentsFailed)}</p>
-                {lastBackup.attachmentsFailed > 0 && <p className="error">{t("Some attachments could not be retrieved. This backup is incomplete.")}</p>}
-              </> : <p>{t("No record in this browser.")}</p>}
-              <small>{t("This does not confirm the file is still on your device. Check your downloads or save location.")}</small>
-              {backupRecordError && <p className="error">{t("Backup completed, but its date could not be saved in this browser.")}</p>}
-            </section>
+            <div className="settings-actions-grid">
+              <button type="button" className="settings-action" onClick={() => { setSettingsOpen(false); setImportKind(null); setImportOpen(true); }}>
+                <Upload size={16} strokeWidth={1.9} aria-hidden="true" />{t("Import")}
+              </button>
+              <button type="button" className="settings-action" onClick={() => { setSettingsOpen(false); setExportOpen(true); }}>
+                <Download size={16} strokeWidth={1.9} aria-hidden="true" />{t("Export")}
+              </button>
+            </div>
+            <button type="button" className="setting-row settings-shortcuts" onClick={() => { setSettingsOpen(false); setShortcutsOpen(true); }}>
+              <Keyboard size={16} strokeWidth={1.9} aria-hidden="true" />{t("Keyboard shortcuts")}<kbd className="sidebar-kbd">?</kbd>
+            </button>
           </div>
+          <section className="backup-record" aria-label={t("Backup record on this device")}>
+            <strong>{t("Backup record on this device")}</strong>
+            {lastBackup ? <>
+              <p><time dateTime={lastBackup.at}>{formatTimestamp(lastBackup.at, editorDateFormat)}</time><br />
+                {lastBackup.method === "file" ? t("ZIP file write completed") : t("ZIP generated; download started")}</p>
+              <p>{t("Notes")}: {countFormat.format(lastBackup.notes)} / {t("Attachments failed")}: {countFormat.format(lastBackup.attachmentsFailed)}</p>
+              {lastBackup.attachmentsFailed > 0 && <p className="error">{t("Some attachments could not be retrieved. This backup is incomplete.")}</p>}
+            </> : <p>{t("No record in this browser.")}</p>}
+            <small>{t("This does not confirm the file is still on your device. Check your downloads or save location.")}</small>
+            {backupRecordError && <p className="error">{t("Backup completed, but its date could not be saved in this browser.")}</p>}
+          </section>
           <div className="app-version">
             <strong>MyKeep</strong>
             <span aria-hidden="true">·</span>
@@ -2296,22 +2568,28 @@ function MyKeep() {
             <span aria-hidden="true">·</span>
             <span>{t("Build")} <code>{import.meta.env.VITE_BUILD_ID}</code></span>
           </div>
-          <div className="settings-bar">
-            <div className="settings-actions-grid">
-              <button type="button" className="settings-action" onClick={() => { setSettingsOpen(false); setImportKind(null); setImportOpen(true); }}>
-                <Upload size={16} strokeWidth={1.9} aria-hidden="true" />{t("Import")}
-              </button>
-              <button type="button" className="settings-action" disabled={exporting || importing} onClick={() => { setSettingsOpen(false); setExportOpen(true); void exportAll(); }}>
-                <Download size={16} strokeWidth={1.9} aria-hidden="true" />{t("Export")}
-              </button>
-            </div>
+        </section>
+      </div>}
+
+      {shortcutsOpen && <div className="overlay" onMouseDown={(event) => { if (event.target === event.currentTarget) setShortcutsOpen(false); }}>
+        <section className="utility-modal shortcuts-modal" role="dialog" aria-modal="true" aria-label={t("Keyboard shortcuts")}>
+          <div className="editor-heading"><h2>{t("Keyboard shortcuts")}</h2><button type="button" className="close" aria-label={t("Close")} onClick={() => setShortcutsOpen(false)}><X size={18} strokeWidth={2} /></button></div>
+          <div className="shortcuts-grid">
+            <div className="shortcut-row"><span>{t("New note")}</span><kbd>N</kbd></div>
+            <div className="shortcut-row"><span>{t("Edit note")}</span><kbd>E</kbd></div>
+            <div className="shortcut-row"><span>{t("Search notes")}</span><kbd>/</kbd></div>
+            <div className="shortcut-row"><span>{t("Refresh")}</span><kbd>R</kbd></div>
+            <div className="shortcut-row"><span>{t("Settings")}</span><kbd>,</kbd></div>
+            <div className="shortcut-row"><span>{t("Toggle sidebar")}</span><kbd>\</kbd></div>
+            <div className="shortcut-row"><span>{t("Keyboard shortcuts")}</span><kbd>?</kbd></div>
+            <div className="shortcut-row"><span>{t("Close dialog")}</span><kbd>Esc</kbd></div>
           </div>
         </section>
       </div>}
 
       {labelManagerOpen && <div className="overlay" onMouseDown={(event) => { if (event.target === event.currentTarget && !labelManagerBusy) closeLabelManager(); }}>
         <section className="utility-modal label-manager-modal" role="dialog" aria-modal="true" aria-label={t("Manage labels")}>
-          <div className="editor-heading"><h2>{t("Manage labels")}</h2><button type="button" className="close" aria-label={t("Close")} onClick={closeLabelManager} disabled={labelManagerBusy}>×</button></div>
+          <div className="editor-heading"><h2>{t("Manage labels")}</h2><button type="button" className="close" aria-label={t("Close")} onClick={closeLabelManager} disabled={labelManagerBusy}><X size={18} strokeWidth={2} /></button></div>
           <div className="label-manager-content">
           {!labelDeleteConfirm && !groupDeleteId && <>
             <section className="group-manager" aria-label={t("Label groups")}>
@@ -2397,15 +2675,20 @@ function MyKeep() {
 
       {importOpen && <div className="overlay" onMouseDown={(event) => { if (event.target === event.currentTarget && !importing) setImportOpen(false); }}>
         <section className="utility-modal" role="dialog" aria-modal="true" aria-label={t("Import")}>
-          <div className="editor-heading"><h2>{t("Import")}</h2><button type="button" className="close" aria-label={t("Close")} onClick={() => setImportOpen(false)} disabled={importing}>×</button></div>
+          <div className="editor-heading"><h2>{t("Import")}</h2><button type="button" className="close" aria-label={t("Close")} onClick={() => setImportOpen(false)} disabled={importing}><X size={18} strokeWidth={2} /></button></div>
           <div className="import-options">
-            <button type="button" aria-pressed={importKind === "keep"} disabled={importing || exporting} onClick={() => setImportKind("keep")}>Google Keep Takeout</button>
-            <button type="button" aria-pressed={importKind === "backup"} disabled={importing || exporting} onClick={() => setImportKind("backup")}>{t("Restore from MyKeep backup")}</button>
+            <button type="button" aria-pressed={importKind === "keep"} disabled={importing || exporting} onClick={() => setImportKind("keep")}>
+              <Upload size={15} strokeWidth={2} />Google Keep Takeout
+            </button>
+            <button type="button" aria-pressed={importKind === "backup"} disabled={importing || exporting} onClick={() => setImportKind("backup")}>
+              <RotateCcw size={15} strokeWidth={2} />{t("Restore from MyKeep backup")}
+            </button>
           </div>
           {importKind === "backup" && <BackupRestorePanel busy={importing || exporting} onBusy={setImporting} onComplete={reloadList} />}
           {importKind === "keep" && <div className="import-content">
             <h3>{t("Google Keep Import")}</h3>
-            <label>{t("Choose Takeout ZIP")}
+            <label className="upload-label">
+              <Upload size={15} strokeWidth={2} aria-hidden="true" />{t("Choose Takeout ZIP")}
               <input type="file" accept=".zip,application/zip" onChange={importZip} disabled={importing || exporting} />
             </label>
             {importMessage && <p role="status">{uiMessage(importMessage)}</p>}
@@ -2419,7 +2702,13 @@ function MyKeep() {
 
       {exportOpen && <div className="overlay" onMouseDown={(event) => { if (event.target === event.currentTarget && !exporting) setExportOpen(false); }}>
         <section className="utility-modal" role="dialog" aria-modal="true" aria-label={t("Export")}>
-          <div className="editor-heading"><h2>{t("Export")}</h2><button type="button" className="close" aria-label={t("Close")} onClick={() => setExportOpen(false)} disabled={exporting}>×</button></div>
+          <div className="editor-heading"><h2>{t("Export")}</h2><button type="button" className="close" aria-label={t("Close")} onClick={() => setExportOpen(false)} disabled={exporting}><X size={18} strokeWidth={2} /></button></div>
+          <div className="export-actions">
+            <p>{t("Download a ZIP backup of your notes and attachments.")}</p>
+            <button type="button" className="primary" disabled={exporting || importing} onClick={() => void exportAll()}>
+              <Download size={15} strokeWidth={2} />{exporting ? t("Exporting…") : t("Download backup")}
+            </button>
+          </div>
           {exportProgress && exportProgress.stage !== "done" && <p role="status">
             {t("Fetching notes")}: {countFormat.format(exportProgress.notesDone)} / {countFormat.format(exportProgress.notesTotal)}<br />
             {t("Fetching attachments")}: {countFormat.format(exportProgress.attachmentsDone)} / {countFormat.format(exportProgress.attachmentsTotal)}<br />
@@ -2430,47 +2719,55 @@ function MyKeep() {
         </section>
       </div>}
 
-      {readingNote && <NoteReader note={readingNote} previewImage={richLinkPreview ? mergeLinkPreview(readingNote, previews[readingNote.url])?.image ?? "" : readingNote.preview_image} onClose={() => setReadingNote(null)} onEdit={() => openEditor(readingNote)} />}
+      {readingNote && <NoteReader note={readingNote} preview={richLinkPreview ? mergeLinkPreview(readingNote, previews[readingNote.url]) : null} onClose={() => setReadingNote(null)} onEdit={() => openEditor(readingNote)} />}
       {draft && (
-        <div className="overlay" onMouseDown={(event) => { if (event.target === event.currentTarget && !working) requestCloseEditor(); }}>
+        <div className="overlay editor-overlay" onMouseDown={(event) => { if (event.target === event.currentTarget && !working) requestCloseEditor(true); }}>
           <form className="editor" data-color={draft.color} onSubmit={save} onPaste={pasteImages} aria-label={editingId ? t("Edit note") : t("New note")}>
-            <div className="editor-heading">
-              <h2>{editingId ? t("Edit note") : t("New note")}</h2>
-              <button type="button" className="close" onClick={requestCloseEditor} disabled={working} aria-label={t("Close")}>×</button>
-            </div>
-            {editorDates && <div className="editor-dates">
-              <div><span>{t("Created")}</span><time dateTime={editorDates.created_at}>{formatTimestamp(editorDates.created_at, editorDateFormat)}</time></div>
-              <div><span>{t("Updated")}</span><time dateTime={editorDates.updated_at}>{formatTimestamp(editorDates.updated_at, editorDateFormat)}</time></div>
-            </div>}
-            {error && <p className="error" role="alert">{uiMessage(error)}</p>}
-            <label>{t("Title")}<input value={draft.title} maxLength={300} onChange={(event) => setDraft({ ...draft, title: event.target.value })} /></label>
+            <header className="editor-header">
+              <div className="editor-header-title">
+                <span className="editor-header-icon" aria-hidden="true"><Pencil size={18} strokeWidth={2} /></span>
+                <div>
+                  <h2>{editingId ? t("Edit note") : t("New note")}</h2>
+                  <p className="editor-subtitle">{editorDates
+                    ? <>{t("Created")} <time dateTime={editorDates.created_at}>{formatTimestamp(editorDates.created_at, editorDateFormat)}</time> · {t("Updated")} <time dateTime={editorDates.updated_at}>{formatTimestamp(editorDates.updated_at, editorDateFormat)}</time></>
+                    : t("Write, organize, and attach anything in one place.")}</p>
+                </div>
+              </div>
+              <button type="button" className="close" onClick={() => requestCloseEditor()} disabled={working} aria-label={t("Close")}><X size={18} strokeWidth={2} /></button>
+            </header>
+            {error && <p className="editor-error" role="alert">{uiMessage(error)}</p>}
+            <div className="editor-grid">
+              <div className="editor-main">
+                <label className="editor-title">{t("Title")}<input value={draft.title} maxLength={300} placeholder={t("Untitled note")} onChange={(event) => setDraft({ ...draft, title: event.target.value })} /></label>
             <div className="body-field">
-              <div className="section-heading"><label htmlFor="note-body">{t("Body")}</label>
-                <button type="button" onClick={() => setShowBodyPreview((current) => !current)}>{showBodyPreview ? t("Edit") : t("Preview")}</button>
+              <div className="section-heading"><label className="section-icon" htmlFor="note-body"><FileText size={15} strokeWidth={2} />{t("Body")}</label>
+                <button type="button" onClick={() => setShowBodyPreview((current) => !current)}>{showBodyPreview ? <Pencil size={13} strokeWidth={2} /> : <Eye size={13} strokeWidth={2} />}{showBodyPreview ? t("Edit") : t("Preview")}</button>
               </div>
               {showBodyPreview
                 ? <div className="body-preview-panel"><NoteBody text={draft.body} /></div>
                 : <textarea id="note-body" value={draft.body} maxLength={100000} rows={8} onChange={(event) => setDraft({ ...draft, body: event.target.value })} />}
-              <small className="body-hint">{t("Supports Markdown and ```language code blocks.")}</small>
+              <small className="body-hint">{t("Supports Markdown and")} <code className="inline-code">```lang</code> {t("code blocks.")}</small>
             </div>
             <section className="checklist-editor" aria-label={t("Checklist")}>
-              <div className="section-heading"><strong>{t("Checklist")}</strong>
-                <button type="button" onClick={() => setDraft({ ...draft, checklist: [...draft.checklist, { text: "", checked: false }] })} disabled={draft.checklist.length >= 500}>{t("+ Add item")}</button>
+              <div className="section-heading"><strong className="section-icon"><ListChecks size={15} strokeWidth={2} />{t("Checklist")}</strong>
+                <button type="button" onClick={() => setDraft({ ...draft, checklist: [...draft.checklist, { text: "", checked: false }] })} disabled={draft.checklist.length >= 500}><Plus size={13} strokeWidth={2.2} />{t("Add item")}</button>
               </div>
               {draft.checklist.map((item, index) => <div className="checklist-row" key={index}>
                 <input type="checkbox" checked={item.checked} aria-label={t("Check item {0}", { 0: index + 1 })}
                   onChange={(event) => setDraft({ ...draft, checklist: draft.checklist.map((entry, position) => position === index ? { ...entry, checked: event.target.checked } : entry) })} />
                 <input value={item.text} maxLength={10000} aria-label={t("Item {0}", { 0: index + 1 })} placeholder={t("Item")}
                   onChange={(event) => setDraft({ ...draft, checklist: draft.checklist.map((entry, position) => position === index ? { ...entry, text: event.target.value } : entry) })} />
-                <button type="button" aria-label={t("Delete item {0}", { 0: index + 1 })}
-                  onClick={() => setDraft({ ...draft, checklist: draft.checklist.filter((_, position) => position !== index) })}>{t("Delete")}</button>
+                <button type="button" className="checklist-delete" aria-label={t("Delete item {0}", { 0: index + 1 })} title={t("Delete")}
+                  onClick={() => setDraft({ ...draft, checklist: draft.checklist.filter((_, position) => position !== index) })}><X size={14} strokeWidth={2} /></button>
               </div>)}
             </section>
+              </div>
+              <div className="editor-side">
             <section className="editor-labels" aria-label={t("Labels")}>
-              <strong>{t("Labels")}</strong>
+              <strong className="section-icon"><Tag size={15} strokeWidth={2} />{t("Labels")}</strong>
               <div className="label-picker" ref={labelMenuRef}>
                 <button type="button" className="label-picker-toggle" aria-expanded={labelMenuOpen} aria-controls="editor-label-options"
-                  onClick={() => setLabelMenuOpen((open) => !open)}>{t("Select labels")} <span aria-hidden="true">▾</span></button>
+                  onClick={() => setLabelMenuOpen((open) => !open)}><Tag size={14} strokeWidth={2} aria-hidden="true" /><span className="label-picker-text">{selectedLabels.length === 1 ? `1 ${t("label")}` : selectedLabels.length > 1 ? `${countFormat.format(selectedLabels.length)} ${t("labels")}` : t("Select labels")}</span><ChevronDown size={14} strokeWidth={2} aria-hidden="true" /></button>
                 {labelMenuOpen && <div className="label-picker-menu" id="editor-label-options">
                   <button type="button" className="create-label-button" onClick={() => setCreatingLabel((current) => !current)}>{t("+ Create new label")}</button>
                   {creatingLabel && <div className="new-label-row">
@@ -2489,26 +2786,35 @@ function MyKeep() {
               </div>
               {selectedLabels.length > 0 && <div className="selected-labels">
                 {selectedLabels.map((name) => <span className="selected-label" key={labelKey(name)}>{name}
-                  <button type="button" aria-label={t("Remove {0}", { 0: name })} onClick={() => toggleLabel(name)}>×</button>
+                  <button type="button" aria-label={t("Remove {0}", { 0: name })} onClick={() => toggleLabel(name)}><X size={13} strokeWidth={2.2} /></button>
                 </span>)}
               </div>}
             </section>
             <label>URL<input type="url" value={draft.url} maxLength={2000} placeholder="https://" onChange={(event) => setDraft({ ...draft, url: event.target.value })} /></label>
+            <div className="editor-color-block">
+              <span className="section-icon"><Palette size={15} strokeWidth={2} />{t("Color")}</span>
+              <div className="editor-color-swatches" role="radiogroup" aria-label={t("Note color")}>
+                {EDITOR_COLORS.map((color) => <button key={color} type="button" role="radio" aria-checked={draft.color === color}
+                  aria-label={COLOR_LABELS[color]} data-tooltip={color.charAt(0).toUpperCase() + color.slice(1)} className={`color-swatch${draft.color === color ? " selected" : ""}`}
+                  data-note-color={color} onClick={() => setDraft({ ...draft, color })}>
+                  {draft.color === color && <Check size={13} strokeWidth={2.8} />}
+                </button>)}
+              </div>
+            </div>
             <div className="editor-options">
-              <label className="editor-color">{t("Color")}<select aria-label={t("Note color")} value={draft.color} onChange={(event) => setDraft({ ...draft, color: event.target.value as NoteColor })}>
-              {NOTE_COLORS.map((color) => <option value={color} key={color}>{COLOR_LABELS[color]}</option>)}
-            </select></label>
-              <label><input type="checkbox" checked={draft.pinned} onChange={(event) => setDraft({ ...draft, pinned: event.target.checked })} /> {t("Pin")}</label>
-              <label><input type="checkbox" checked={draft.archived} onChange={(event) => setDraft({ ...draft, archived: event.target.checked })} /> {t("Archive")}</label>
+              <button type="button" className={`option-pill${draft.pinned ? " active" : ""}`} aria-pressed={draft.pinned}
+                onClick={() => setDraft({ ...draft, pinned: !draft.pinned })}><Pin size={14} strokeWidth={2} />{t("Pin")}</button>
+              <button type="button" className={`option-pill${draft.archived ? " active" : ""}`} aria-pressed={draft.archived}
+                onClick={() => setDraft({ ...draft, archived: !draft.archived })}><Archive size={14} strokeWidth={2} />{t("Archive")}</button>
             </div>
             <section className="image-section" aria-label={t("Attachments")}>
-              <strong>{t("Add attachments")}</strong>
+              <strong className="section-icon"><Paperclip size={15} strokeWidth={2} />{t("Add attachments")}</strong>
               <div className={`image-dropzone${draggingImage ? " dragging" : ""}`}
                 onDragEnter={(event) => { if (Array.from(event.dataTransfer.types).includes("Files")) { event.preventDefault(); setDraggingImage(true); } }}
                 onDragOver={(event) => { if (Array.from(event.dataTransfer.types).includes("Files")) { event.preventDefault(); event.dataTransfer.dropEffect = "copy"; setDraggingImage(true); } }}
                 onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node)) setDraggingImage(false); }}
                 onDrop={dropImages}>
-                <label className="upload-label">{t("Choose files")}
+                <label className="upload-label"><span className="section-icon"><Upload size={15} strokeWidth={2} />{t("Choose files")}</span>
                   <input type="file" accept={ATTACHMENT_ACCEPT} multiple onChange={addImages} disabled={working} />
                 </label>
                 <span className="image-hint">{t("Paste with Ctrl+V / drag and drop here")}</span>
@@ -2554,14 +2860,20 @@ function MyKeep() {
                 </div>
               </>}
             </section>
+              </div>
+            </div>
             <div className="editor-actions">
               {editingId && <button type="button" className="danger" onClick={remove} disabled={working}>{t("Move to Trash")}</button>}
-              <button type="submit" className="primary" disabled={working || !(editingId || draft.title.trim() || draft.body.trim() || draft.url.trim() || draft.checklist.length || pendingImages.length)}>{working ? t("Saving…") : t("Save")}</button>
+              <div className="editor-actions-right">
+                <button type="button" className="secondary-button" disabled={working} onClick={() => requestCloseEditor()}>{t("Cancel")}</button>
+                <button type="submit" className="primary" disabled={working || !(editingId || draft.title.trim() || draft.body.trim() || draft.url.trim() || draft.checklist.length || pendingImages.length)}>{working ? t("Saving…") : t("Save")}</button>
+              </div>
             </div>
           </form>
         </div>
       )}
       {viewerImageId && viewerImages.length > 0 && <ImageViewer images={viewerImages} initialIndex={Math.max(0, viewerImages.findIndex((image) => image.id === viewerImageId))} onClose={() => setViewerImageId(null)} />}
+      {tooltip && <div className="app-tooltip" role="tooltip" style={{ left: tooltip.left, top: tooltip.top }}>{tooltip.text}</div>}
     </main>
   );
 }
