@@ -1,9 +1,8 @@
 :root {
   --accent: #e5534b; --accent-hover: #c93c37; --accent-soft: #ffe8e6; --accent-soft-border: #f47067; --accent-soft-text: #591614; --accent-focus: #c93c37; --accent-ring: #e5534b33;
   font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; color: #1f2328; background: #f6f7f5; -webkit-font-smoothing: antialiased; scrollbar-width: thin; scrollbar-color: #c5c8c0 transparent;
-  --ui-gap: 14px; --radius-card: 14px; --radius-btn: 10px;
-  --card-shadow: 0 1px 3px #00000008, 0 4px 12px #00000005;
-  --card-shadow-hover: 0 4px 14px #00000012;
+  --ui-gap: 10px; --radius-card: 11px; --radius-btn: 8px;
+  --card-shadow: none; --card-shadow-hover: 0 2px 8px #0000000d;
 }
 :root[data-accent="green"] { --accent: #4caf72; --accent-hover: #3d9b61; --accent-soft: #e3f6ea; --accent-soft-border: #62bf84; --accent-soft-text: #163a24; --accent-focus: #2f8f53; --accent-ring: #4caf7233; }
 :root[data-accent="blue"] { --accent: #2f81f7; --accent-hover: #1f6feb; --accent-soft: #e6f0ff; --accent-soft-border: #58a6ff; --accent-soft-text: #0f2d5c; --accent-focus: #1f6feb; --accent-ring: #2f81f733; }
@@ -238,17 +237,6 @@ h1 { margin: 0; font-size: 1.12rem; font-weight: 700; letter-spacing: -.01em; }
 .settings-section:last-of-type { border-bottom: 0; padding-bottom: 6px; }
 .settings-section .setting-row:last-child { padding-bottom: 0; }
 .settings-section-title { margin: 0 0 2px; font-size: .72rem; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: #777; }
-.style-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; width: 100%; }
-.style-option { display: grid; justify-items: start; gap: 7px; padding: 8px; border: 1px solid #d4d5ce; border-radius: var(--radius-btn); background: white; color: inherit; font-size: .8rem; font-weight: 600; text-align: left; }
-.style-option:hover { background: #f1f1ed; }
-.style-option.selected { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-soft-text); }
-.style-preview { display: flex; gap: 5px; width: 100%; height: 24px; }
-.style-preview i { display: block; flex: 1; border: 1px solid #d4d5ce; background: #f6f7f5; }
-.style-option[data-style-option="minimal"] .style-preview i { border-radius: 3px; }
-.style-option[data-style-option="minimal"] .style-preview i:first-child { background: #eeeee8; }
-:root[data-theme="dark"] .style-option { background: #161b22; border-color: #30363d; }
-:root[data-theme="dark"] .style-option:hover { background: #21262d; }
-:root[data-theme="dark"] .style-preview i { border-color: #30363d; background: #0d1117; }
 .settings-bar { position: sticky; bottom: -18px; margin: 6px -18px -18px; padding: 10px 18px; border-top: 1px solid #e4e5df; background: white; }
 .settings-actions-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .settings-action { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 36px; border: 1px solid #d4d5ce; border-radius: var(--radius-btn); background: white; color: inherit; padding: 6px 10px; font-size: .84rem; font-weight: 500; }
@@ -410,7 +398,6 @@ h2 { margin: 0; font-size: 1.05rem; }
   .app[data-sidebar="collapsed"] .sidebar-nav button span { flex: 0 0 auto; }
 }
 @media (max-width: 760px) {
-  :root { --ui-gap: 12px; }
   html, body { overscroll-behavior-y: contain; }
   .app { --sidebar-drawer-width: min(280px, calc(100vw - 40px)); padding: 0 14px; min-height: 100dvh; display: flex; flex-direction: column; }
   .topbar { min-height: 52px; flex-wrap: wrap; justify-content: space-between; gap: 8px; padding: 8px 0; }
@@ -439,7 +426,6 @@ h2 { margin: 0; font-size: 1.05rem; }
   .sidebar-footer .sidebar-kbd { display: none; }
   .settings-modal { max-height: calc(100dvh - 24px); }
   .settings-actions-grid { gap: 6px; }
-  .style-grid { gap: 6px; }
   .settings-action { font-size: .82rem; }
   .grid.list-layout:not([data-pinned]) .card-content > strong { -webkit-line-clamp: 2; line-clamp: 2; }
   .grid { --card-gap: var(--ui-gap); }
@@ -478,13 +464,9 @@ h2 { margin: 0; font-size: 1.05rem; }
   .label-manager-row .label-membership { grid-column: 1 / -1; grid-row: 2; }
 }
 
-:root[data-style="minimal"] {
-  --radius-card: 11px; --radius-btn: 8px; --ui-gap: 10px;
-  --card-shadow: none; --card-shadow-hover: 0 2px 8px #0000000d;
-}
-:root[data-style="minimal"][data-theme="dark"] { --card-shadow-hover: 0 2px 8px #0006; }
-:root[data-style="minimal"] .card:hover { transform: none; }
-:root[data-style="minimal"] .utility-modal { box-shadow: var(--card-shadow-hover); }
+:root[data-theme="dark"] { --card-shadow-hover: 0 2px 8px #0006; }
+.card:hover { transform: none; }
+.utility-modal { box-shadow: var(--card-shadow-hover); }
 
 :root[data-theme="dark"] { color-scheme: dark; color: #e6edf3; background: #0d1117; }
 :root[data-theme="dark"] .topbar { border-color: #30363d; background: #0d1117e6; }
