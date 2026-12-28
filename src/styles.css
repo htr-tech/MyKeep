@@ -439,6 +439,9 @@ h2 { margin: 0; font-size: 1.05rem; }
   .sidebar-footer .sidebar-kbd { display: none; }
   .settings-modal { max-height: calc(100dvh - 24px); }
   .settings-actions-grid { gap: 6px; }
+  .style-grid { gap: 6px; }
+  .settings-action { font-size: .82rem; }
+  .grid.list-layout:not([data-pinned]) .card-content > strong { -webkit-line-clamp: 2; line-clamp: 2; }
   .grid { --card-gap: var(--ui-gap); }
   .card-content { padding: 12px 10px 6px; gap: 6px; font-size: .88rem; }
   .card-content > strong { font-size: .9rem; }
