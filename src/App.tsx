@@ -117,6 +117,13 @@ function savedLastBackup(): LastBackup | null {
 
 function layoutNoteGrids(root: HTMLElement, layout: NoteLayout = "grid") {
   for (const grid of root.querySelectorAll<HTMLElement>(".grid")) {
+    if (grid.classList.contains("list-layout") && !grid.hasAttribute("data-pinned")) {
+      for (const card of grid.querySelectorAll<HTMLElement>(":scope > .card")) {
+        if (card.style.gridColumn) card.style.gridColumn = "";
+        if (card.style.gridRow) card.style.gridRow = "";
+      }
+      continue;
+    }
     const style = getComputedStyle(grid);
     const width = grid.clientWidth || root.clientWidth;
     const columns = layout === "list"
@@ -2155,7 +2162,7 @@ function MyKeep() {
       {view === "trash" ? (
         <section className={`grid${layout === "list" ? " list-layout" : ""}`} aria-label={t("Trash notes")}>{notes.map(renderNoteCard)}</section>
       ) : <>
-        {pinnedNotes.length > 0 && <section className={`grid${layout === "list" ? " list-layout" : ""}`} aria-label={t("Pinned notes")}>{pinnedNotes.map(renderNoteCard)}</section>}
+        {pinnedNotes.length > 0 && <section className={`grid${layout === "list" ? " list-layout" : ""}`} data-pinned aria-label={t("Pinned notes")}>{pinnedNotes.map(renderNoteCard)}</section>}
         {pinnedNotes.length > 0 && otherNotes.length > 0 && <div className="note-section-separator" aria-hidden="true" />}
         {otherNotes.length > 0 && <section className={`grid${layout === "list" ? " list-layout" : ""}`} aria-label={view === "active" ? t("Notes") : view === "unpinned" ? t("Unpinned notes") : view === "unlabeled" ? t("Unlabeled notes") : view === "imageless" ? t("Notes without images") : t("Archived notes")}>{otherNotes.map(renderNoteCard)}</section>}
       </>}
