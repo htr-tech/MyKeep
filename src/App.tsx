@@ -2282,14 +2282,6 @@ function MyKeep() {
           </div>
           <div className="settings-section">
             <h3 className="settings-section-title">{t("Backup & tools")}</h3>
-            <div className="settings-actions-grid">
-              <button type="button" className="settings-action" onClick={() => { setSettingsOpen(false); setImportKind(null); setImportOpen(true); }}>
-                <Upload size={16} strokeWidth={1.9} aria-hidden="true" />{t("Import")}
-              </button>
-              <button type="button" className="settings-action" disabled={exporting || importing} onClick={() => { setSettingsOpen(false); setExportOpen(true); void exportAll(); }}>
-                <Download size={16} strokeWidth={1.9} aria-hidden="true" />{t("Export")}
-              </button>
-            </div>
             <section className="backup-record" aria-label={t("Backup record on this device")}>
               <strong>{t("Backup record on this device")}</strong>
               {lastBackup ? <>
@@ -2308,6 +2300,16 @@ function MyKeep() {
             <span>{t("Version")} {import.meta.env.VITE_APP_VERSION}</span>
             <span aria-hidden="true">·</span>
             <span>{t("Build")} <code>{import.meta.env.VITE_BUILD_ID}</code></span>
+          </div>
+          <div className="settings-bar">
+            <div className="settings-actions-grid">
+              <button type="button" className="settings-action" onClick={() => { setSettingsOpen(false); setImportKind(null); setImportOpen(true); }}>
+                <Upload size={16} strokeWidth={1.9} aria-hidden="true" />{t("Import")}
+              </button>
+              <button type="button" className="settings-action" disabled={exporting || importing} onClick={() => { setSettingsOpen(false); setExportOpen(true); void exportAll(); }}>
+                <Download size={16} strokeWidth={1.9} aria-hidden="true" />{t("Export")}
+              </button>
+            </div>
           </div>
         </section>
       </div>}
