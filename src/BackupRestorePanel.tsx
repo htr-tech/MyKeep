@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { ChangeEvent } from "react";
+import { Upload } from "lucide-react";
 import { useI18n } from "./i18n";
 import type { RestoreArchive, RestoreProgress } from "./restoreBackup";
 
@@ -54,9 +55,10 @@ export function BackupRestorePanel({ busy, onBusy, onComplete }: {
   }
 
   return <div className="import-content restore-backup">
-    <h3>{t("Restore from MyKeep backup")}</h3>
+    <h3 className="section-icon"><Upload size={15} strokeWidth={2} aria-hidden="true" />{t("Restore from MyKeep backup")}</h3>
     <p>{t("Existing data will not be deleted or overwritten.")}</p>
-    <label>{t("Choose a MyKeep backup ZIP")}
+    <label className="upload-label">
+      <Upload size={15} strokeWidth={2} aria-hidden="true" />{t("Choose a MyKeep backup ZIP")}
       <input type="file" accept=".zip,application/zip" disabled={busy} onChange={selectZip} />
     </label>
     {archive && <>
@@ -85,7 +87,9 @@ export function BackupRestorePanel({ busy, onBusy, onComplete }: {
       })}</p>
       {progress.imageFailed > 0 && <p>{t("For safety, a card image may remain set to Auto. You can select it again in the note editor after restore.")}</p>}
     </div>}
-    <p className="restore-hint">{t("You can retry the same ZIP. Existing note IDs are not duplicated; missing attachments are added only when the note identity is verified.")}</p>
-    <p className="restore-hint">{t("External preview images are restored as URLs only. Their image files are not included in the ZIP.")}</p>
+    <div className="restore-hints">
+      <p className="restore-hint">{t("You can retry the same ZIP. Existing note IDs are not duplicated; missing attachments are added only when the note identity is verified.")}</p>
+      <p className="restore-hint">{t("External preview images are restored as URLs only. Their image files are not included in the ZIP.")}</p>
+    </div>
   </div>;
 }
