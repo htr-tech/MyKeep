@@ -67,7 +67,7 @@ button:disabled { cursor: default; opacity: .55; }
 .brand { display: flex; align-items: center; gap: 8px; }
 h1 { margin: 0; font-size: 1.12rem; font-weight: 700; letter-spacing: -.01em; }
 .home-button { border: 0; padding: 4px 0; background: transparent; color: inherit; font: inherit; font-weight: inherit; }
-.home-button:hover { text-decoration: underline; text-underline-offset: 3px; }
+.home-button:hover { opacity: .8; }
 .home-button:focus-visible, .icon-button:focus-visible { outline: 2px solid var(--accent-focus); outline-offset: 2px; }
 .menu-toggle { display: none; border: 0; background: transparent; padding: 7px 10px; border-radius: 8px; font-size: 1.4rem; line-height: 1; }
 .menu-toggle:hover { background: var(--hover); }
@@ -341,8 +341,6 @@ h1 { margin: 0; font-size: 1.12rem; font-weight: 700; letter-spacing: -.01em; }
 .theme-option[data-theme-option="dark"] .theme-preview { background: radial-gradient(#4a4a4a 1px, transparent 1px) 0 0 / 8px 8px, #0d0d0d; }
 .theme-option[data-theme-option="dark"] .theme-preview i { background: transparent; }
 .dotted-dot { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 15px; height: 15px; border-radius: 999px; background: linear-gradient(90deg, #ffffff 50%, #0d1117 50%); border: 1px solid #101010; box-shadow: 0 1px 5px #0003; }
-.mode-dot { display: inline-block; width: 9px; height: 9px; border-radius: 999px; background: var(--text); box-shadow: 0 0 0 2px var(--surface), 0 0 0 3px var(--border); }
-.mode-dot.dotted { background: linear-gradient(90deg, #ffffff 50%, #0d1117 50%); border: 1px solid #101010; }
 .shortcuts-grid { display: grid; gap: 6px; font-size: .88rem; }
 .shortcut-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 0; border-bottom: 1px solid var(--border-soft); }
 .shortcut-row:last-child { border-bottom: 0; }

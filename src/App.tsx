@@ -102,6 +102,7 @@ const COLOR_LABELS: Record<NoteColor, string> = {
   default: "⚪", red: "🔴", orange: "🟠", yellow: "🟡", green: "🟢", blue: "🔵", purple: "🟣",
 };
 const EDITOR_COLORS: NoteColor[] = ["default", "red", "orange", "yellow", "green", "blue", "purple"];
+const AUTO_NOTE_COLORS: NoteColor[] = ["blue", "green", "yellow", "purple", "orange", "red"];
 const PREVIEW_SETTING = "mykeep.richLinkPreview";
 const CARD_TITLE_SETTING = "mykeep.cardShowTitle";
 const CARD_BODY_SETTING = "mykeep.cardShowBody";
@@ -1319,7 +1320,7 @@ function MyKeep() {
       ? { title: note.title, body: note.body, url: note.url, pinned: note.pinned, archived: note.archived, color: note.color,
         card_image: note.card_image ?? "auto",
         checklist: note.checklist.map(({ text, checked }) => ({ text, checked })) }
-      : { ...emptyNote, archived: view === "archived" };
+      : { ...emptyNote, color: AUTO_NOTE_COLORS[notes.length % AUTO_NOTE_COLORS.length], archived: view === "archived" };
     setDraft(nextDraft);
     editorBaselineRef.current = JSON.stringify({ draft: nextDraft, labels: note?.labels ?? [] });
     editorVersionRef.current = note?.updated_at ?? null;
@@ -2261,7 +2262,6 @@ function MyKeep() {
         <div className="brand">
           <button type="button" className="menu-toggle" aria-label={t("Open menu")} aria-controls="sidebar" aria-expanded={menuOpen} onClick={() => setMenuOpen(true)}><Menu size={20} strokeWidth={2} /></button>
           <h1><button type="button" className="home-button" onClick={goHome} title={t("Go to Notes")}>MyKeep</button></h1>
-          <span className="mode-dot dotted" title={t(THEME_LABELS[theme])} aria-label={t(THEME_LABELS[theme])} />
         </div>
         <div className={`search-field${mobileSearchOpen || searchInput ? " open" : ""}`}>
           <label className="sr-only" htmlFor="note-search">{t("Search")}</label>
