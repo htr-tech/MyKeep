@@ -1,9 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ChangeEvent, ClipboardEvent, DragEvent, FormEvent, ReactNode } from "react";
 import {
-  Archive, ArchiveRestore, ArrowUpDown, Check, CheckSquare, ChevronDown, ChevronLeft, ChevronRight, Eye,
+  Archive, ArchiveRestore, ArrowUpDown, Check, CheckSquare, ChevronDown, ChevronLeft, ChevronRight, Download, Eye,
   FileText, Lightbulb, Lock, Menu, Paperclip, Pencil, Pin, PinOff, Plus, RefreshCw, RotateCcw,
-  Search, Settings, Square, Tag, Trash2, X,
+  Search, Settings, Square, Tag, Trash2, Upload, X,
 } from "lucide-react";
 import { backupFileName } from "./backupFileName";
 import type { BackupProgress, BackupResult } from "./exportBackup";
@@ -102,6 +102,7 @@ type RefreshSeconds = typeof REFRESH_SECONDS[number];
 const SORT_SETTING = "mykeep.sortOrder";
 const LAYOUT_SETTING = "mykeep.layout";
 type NoteLayout = "grid" | "list";
+const SIDEBAR_SETTING = "mykeep.sidebarCollapsed";
 const LAST_BACKUP_SETTING = "mykeep.lastBackup";
 type LastBackup = { at: string; notes: number; attachmentsFailed: number; method: "file" | "download" };
 function savedLastBackup(): LastBackup | null {
@@ -447,6 +448,14 @@ function MyKeep() {
   }, [expandedGroups]);
   const [counts, setCounts] = useState<SidebarCounts | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(() => savedSetting(SIDEBAR_SETTING, false));
+  function toggleSidebar() {
+    setSidebarCollapsed((collapsed) => {
+      const next = !collapsed;
+      try { window.localStorage.setItem(SIDEBAR_SETTING, String(next)); } catch { /* In-memory toggle still works. */ }
+      return next;
+    });
+  }
   const [notes, setNotes] = useState<Note[]>([]);
   const [hasMore, setHasMore] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -492,7 +501,6 @@ function MyKeep() {
   const [exportProgress, setExportProgress] = useState<BackupProgress | null>(null);
   const [exportResult, setExportResult] = useState<BackupResult | null>(null);
   const [exportMessage, setExportMessage] = useState("");
-  const [settingsMenuOpen, setSettingsMenuOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [labelManagerOpen, setLabelManagerOpen] = useState(false);
   const [labelsToDelete, setLabelsToDelete] = useState<string[]>([]);
@@ -540,7 +548,6 @@ function MyKeep() {
   const [autoRefreshSeconds, setAutoRefreshSeconds] = useState(savedRefreshSeconds);
   const [layout, setLayout] = useState<NoteLayout>(savedLayout);
   const [previews, setPreviews] = useState<Record<string, LinkPreview | null>>({});
-  const settingsMenuRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const labelMenuRef = useRef<HTMLDivElement>(null);
   const pendingImagesRef = useRef<PendingImage[]>([]);
@@ -878,7 +885,7 @@ function MyKeep() {
   useEffect(() => {
     const content = menuOpen ? sidebarRef.current : mainContentRef.current;
     if (!content || draft || readingNote || viewerImageId || settingsOpen || labelManagerOpen || importOpen || exportOpen
-      || importing || exporting || bulkLabelsOpen || settingsMenuOpen || selecting || working || undoing) return;
+      || importing || exporting || bulkLabelsOpen || selecting || working || undoing) return;
     let start: { x: number; y: number } | null = null;
     let direction: "horizontal" | "vertical" | null = null;
     let canPull = false;
@@ -944,7 +951,7 @@ function MyKeep() {
       content.removeEventListener("touchcancel", reset);
       reset();
     };
-  }, [draft, readingNote, viewerImageId, settingsOpen, labelManagerOpen, importOpen, exportOpen, importing, exporting, bulkLabelsOpen, menuOpen, settingsMenuOpen, selecting, working, undoing]);
+  }, [draft, readingNote, viewerImageId, settingsOpen, labelManagerOpen, importOpen, exportOpen, importing, exporting, bulkLabelsOpen, menuOpen, selecting, working, undoing]);
 
   useEffect(() => {
     if (!richLinkPreview) return;
@@ -1013,20 +1020,17 @@ function MyKeep() {
   }, [draft?.url, richLinkPreview]);
 
   useEffect(() => {
-    if (!settingsMenuOpen) return;
-    const closeOutside = (event: MouseEvent) => {
-      if (!settingsMenuRef.current?.contains(event.target as Node)) setSettingsMenuOpen(false);
+    const onKey = (event: KeyboardEvent) => {
+      if (event.altKey || event.ctrlKey || event.metaKey || event.repeat) return;
+      const target = event.target as HTMLElement | null;
+      if (target && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))) return;
+      if (!authReady || draft || readingNote || viewerImageId || settingsOpen || labelManagerOpen || importOpen || exportOpen || bulkLabelsOpen) return;
+      if (event.key === ",") { event.preventDefault(); setSettingsOpen(true); }
+      else if (event.key === "\\" && window.matchMedia("(min-width: 761px)").matches) { event.preventDefault(); toggleSidebar(); }
     };
-    const closeEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setSettingsMenuOpen(false);
-    };
-    document.addEventListener("mousedown", closeOutside);
-    document.addEventListener("keydown", closeEscape);
-    return () => {
-      document.removeEventListener("mousedown", closeOutside);
-      document.removeEventListener("keydown", closeEscape);
-    };
-  }, [settingsMenuOpen]);
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [authReady, draft, readingNote, viewerImageId, settingsOpen, labelManagerOpen, importOpen, exportOpen, bulkLabelsOpen]);
 
   useEffect(() => {
     if (!labelMenuOpen) return;
@@ -1295,7 +1299,6 @@ function MyKeep() {
     setSearch("");
     setSearchInput("");
     setMenuOpen(false);
-    setSettingsMenuOpen(false);
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
@@ -1994,7 +1997,6 @@ function MyKeep() {
     setDraft(null);
     setReadingNote(null);
     setSettingsOpen(false);
-    setSettingsMenuOpen(false);
     setAuthState({ checked: true, required: true, authenticated: false });
   }
 
@@ -2036,7 +2038,7 @@ function MyKeep() {
   }
 
   return (
-    <main className={`app${selecting ? " selecting" : ""}`}>
+    <main className={`app${selecting ? " selecting" : ""}`} data-sidebar={sidebarCollapsed ? "collapsed" : "expanded"}>
       <header className="topbar">
         <div className="brand">
           <button type="button" className="menu-toggle" aria-label={t("Open menu")} aria-controls="sidebar" aria-expanded={menuOpen} onClick={() => setMenuOpen(true)}><Menu size={20} strokeWidth={2} /></button>
@@ -2067,15 +2069,6 @@ function MyKeep() {
             title={selecting ? t("Exit selection") : t("Select")} aria-pressed={selecting} disabled={working || (!selecting && loading)}
             onClick={() => { if (selecting) endSelection(); else { setSelecting(true); setBulkResult(null); } }}><CheckSquare size={18} strokeWidth={1.9} /></button>
           <button type="button" className="icon-button" aria-label={t("Refresh")} title={t("Refresh")} onClick={refreshCurrent}><RefreshCw size={18} strokeWidth={1.9} /></button>
-          <div className="settings-menu-wrap" ref={settingsMenuRef}>
-            <button type="button" className="icon-button" aria-label={t("Settings menu")} title={t("Settings")} aria-expanded={settingsMenuOpen} aria-haspopup="menu" onClick={() => setSettingsMenuOpen((open) => !open)}><SettingsIcon /></button>
-            {settingsMenuOpen && <div className="settings-dropdown" role="menu">
-              <button type="button" role="menuitem" onClick={() => { setSettingsMenuOpen(false); setSettingsOpen(true); }}>{t("Settings")}</button>
-              <button type="button" role="menuitem" onClick={() => { setSettingsMenuOpen(false); setImportKind(null); setImportOpen(true); }}>{t("Import")}</button>
-              <button type="button" role="menuitem" onClick={() => { setSettingsMenuOpen(false); setExportOpen(true); void exportAll(); }} disabled={exporting || importing}>{t("Export")}</button>
-              {authState.required && <button type="button" role="menuitem" onClick={() => { setSettingsMenuOpen(false); void handleLogout(); }}>{t("Log out")}</button>}
-            </div>}
-          </div>
           {view !== "trash" && <button type="button" className="primary new-note" aria-label={t("New note")} onClick={() => openEditor()}><Plus className="new-note-icon" size={16} strokeWidth={2.2} /><span className="new-note-text"> {t("New note")}</span></button>}
         </div>
       </header>
@@ -2106,8 +2099,25 @@ function MyKeep() {
                 <span aria-hidden="true"><Tag size={16} strokeWidth={1.8} /></span><span className="nav-name">{name}</span>
                 <span className="nav-count">{counts ? countFormat.format(Object.hasOwn(counts.labels, name) ? counts.labels[name] : 0) : "—"}</span>
               </button>} />
-              <button type="button" onClick={openLabelManager}><SettingsIcon />{t("Manage labels")}</button>
+              <button type="button" onClick={openLabelManager}><SettingsIcon /><span className="nav-name">{t("Manage labels")}</span></button>
             </nav>
+          </div>
+          <div className="sidebar-footer">
+            {authState.required && <button type="button" aria-label={t("Log out")} onClick={() => { setMenuOpen(false); void handleLogout(); }}>
+              <Lock size={17} strokeWidth={1.9} aria-hidden="true" /><span className="sidebar-footer-text">{t("Log out")}</span>
+            </button>}
+            <button type="button" aria-label={t("Settings")} onClick={() => { setMenuOpen(false); setSettingsOpen(true); }}>
+              <SettingsIcon /><span className="sidebar-footer-text">{t("Settings")}</span><kbd className="sidebar-kbd">,</kbd>
+            </button>
+            <button type="button" aria-label={t("Import")} onClick={() => { setMenuOpen(false); setImportKind(null); setImportOpen(true); }}>
+              <Upload size={17} strokeWidth={1.9} aria-hidden="true" /><span className="sidebar-footer-text">{t("Import")}</span>
+            </button>
+            <button type="button" aria-label={t("Export")} disabled={exporting || importing} onClick={() => { setMenuOpen(false); setExportOpen(true); void exportAll(); }}>
+              <Download size={17} strokeWidth={1.9} aria-hidden="true" /><span className="sidebar-footer-text">{t("Export")}</span>
+            </button>
+            <button type="button" className="sidebar-collapse-toggle" aria-label={sidebarCollapsed ? t("Expand sidebar") : t("Collapse sidebar")} aria-expanded={!sidebarCollapsed} onClick={toggleSidebar}>
+              <ChevronLeft size={17} strokeWidth={2} aria-hidden="true" /><span className="sidebar-footer-text">{sidebarCollapsed ? t("Expand sidebar") : t("Collapse sidebar")}</span><kbd className="sidebar-kbd">\</kbd>
+            </button>
           </div>
         </aside>
         <div className="main-content" ref={mainContentRef}>
@@ -2206,60 +2216,80 @@ function MyKeep() {
       </div>}
 
       {settingsOpen && <div className="overlay" onMouseDown={(event) => { if (event.target === event.currentTarget) setSettingsOpen(false); }}>
-        <section className="utility-modal" role="dialog" aria-modal="true" aria-label={t("Settings")}>
-          <div className="editor-heading"><h2>{t("Settings")}</h2><button type="button" className="close" aria-label={t("Close")} onClick={() => setSettingsOpen(false)}>×</button></div>
-          <label className="setting-row"><input type="checkbox" checked={richLinkPreview} onChange={(event) => setRichLinkPreview(event.target.checked)} />{t("Rich link previews")}</label>
-          <label className="setting-row"><input type="checkbox" checked={cardShowTitle} onChange={(event) => setCardShowTitle(event.target.checked)} />{t("Show titles")}</label>
-          <label className="setting-row"><input type="checkbox" checked={cardShowBody} onChange={(event) => setCardShowBody(event.target.checked)} />{t("Show body text")}</label>
-          <label className="setting-row">{t("Theme")}
-            <select value={theme} onChange={(event) => setTheme(event.target.value as Theme)}>
-              <option value="light">{t("Light")}</option>
-              <option value="dark">{t("Dark")}</option>
-              <option value="system">{t("System")}</option>
-            </select>
-          </label>
-          <div className="setting-row accent-row">
-            <span>{t("Accent color")}</span>
-            <div className="accent-swatches" role="radiogroup" aria-label={t("Accent color")}>
-              {ACCENT_OPTIONS.map((option) => (
-                <button
-                  key={option}
-                  type="button"
-                  role="radio"
-                  aria-checked={accent === option}
-                  aria-label={option}
-                  title={option.charAt(0).toUpperCase() + option.slice(1)}
-                  className={`accent-swatch${accent === option ? " selected" : ""}`}
-                  data-accent-option={option}
-                  onClick={() => setAccent(option)}
-                />
-              ))}
+        <section className="utility-modal settings-modal" role="dialog" aria-modal="true" aria-label={t("Settings")}>
+          <div className="editor-heading"><h2>{t("Settings")}</h2><button type="button" className="close" aria-label={t("Close")} onClick={() => setSettingsOpen(false)}><X size={18} strokeWidth={2} /></button></div>
+          <div className="settings-section">
+            <h3 className="settings-section-title">{t("Notes & display")}</h3>
+            <label className="setting-row"><input type="checkbox" checked={richLinkPreview} onChange={(event) => setRichLinkPreview(event.target.checked)} />{t("Rich link previews")}</label>
+            <label className="setting-row"><input type="checkbox" checked={cardShowTitle} onChange={(event) => setCardShowTitle(event.target.checked)} />{t("Show titles")}</label>
+            <label className="setting-row"><input type="checkbox" checked={cardShowBody} onChange={(event) => setCardShowBody(event.target.checked)} />{t("Show body text")}</label>
+          </div>
+          <div className="settings-section">
+            <h3 className="settings-section-title">{t("Appearance")}</h3>
+            <label className="setting-row">{t("Theme")}
+              <select value={theme} onChange={(event) => setTheme(event.target.value as Theme)}>
+                <option value="light">{t("Light")}</option>
+                <option value="dark">{t("Dark")}</option>
+                <option value="system">{t("System")}</option>
+              </select>
+            </label>
+            <div className="setting-row accent-row">
+              <span>{t("Accent color")}</span>
+              <div className="accent-swatches" role="radiogroup" aria-label={t("Accent color")}>
+                {ACCENT_OPTIONS.map((option) => (
+                  <button
+                    key={option}
+                    type="button"
+                    role="radio"
+                    aria-checked={accent === option}
+                    aria-label={option}
+                    title={option.charAt(0).toUpperCase() + option.slice(1)}
+                    className={`accent-swatch${accent === option ? " selected" : ""}`}
+                    data-accent-option={option}
+                    onClick={() => setAccent(option)}
+                  />
+                ))}
+              </div>
             </div>
           </div>
-          <label className="setting-row">{t("Layout")}
-            <select value={layout} onChange={(event) => setLayout(event.target.value as NoteLayout)}>
-              <option value="grid">{t("Grid")}</option>
-              <option value="list">{t("List")}</option>
-            </select>
-          </label>
-          <label className="setting-row">{t("Auto-refresh interval")}
-            <select value={autoRefreshSeconds} onChange={(event) => {
-              setAutoRefreshSeconds(REFRESH_SECONDS.find((seconds) => String(seconds) === event.target.value) ?? 30);
-            }}>
-              {REFRESH_SECONDS.map((seconds) => <option key={seconds} value={seconds}>{t("{0} seconds", { 0: countFormat.format(seconds) })}</option>)}
-            </select>
-          </label>
-          <section className="backup-record" aria-label={t("Backup record on this device")}>
-            <strong>{t("Backup record on this device")}</strong>
-            {lastBackup ? <>
-              <p><time dateTime={lastBackup.at}>{formatTimestamp(lastBackup.at, editorDateFormat)}</time><br />
-                {lastBackup.method === "file" ? t("ZIP file write completed") : t("ZIP generated; download started")}</p>
-              <p>{t("Notes")}: {countFormat.format(lastBackup.notes)} / {t("Attachments failed")}: {countFormat.format(lastBackup.attachmentsFailed)}</p>
-              {lastBackup.attachmentsFailed > 0 && <p className="error">{t("Some attachments could not be retrieved. This backup is incomplete.")}</p>}
-            </> : <p>{t("No record in this browser.")}</p>}
-            <small>{t("This does not confirm the file is still on your device. Check your downloads or save location.")}</small>
-            {backupRecordError && <p className="error">{t("Backup completed, but its date could not be saved in this browser.")}</p>}
-          </section>
+          <div className="settings-section">
+            <h3 className="settings-section-title">{t("Layout & refresh")}</h3>
+            <label className="setting-row">{t("Layout")}
+              <select value={layout} onChange={(event) => setLayout(event.target.value as NoteLayout)}>
+                <option value="grid">{t("Grid")}</option>
+                <option value="list">{t("List")}</option>
+              </select>
+            </label>
+            <label className="setting-row">{t("Auto-refresh interval")}
+              <select value={autoRefreshSeconds} onChange={(event) => {
+                setAutoRefreshSeconds(REFRESH_SECONDS.find((seconds) => String(seconds) === event.target.value) ?? 30);
+              }}>
+                {REFRESH_SECONDS.map((seconds) => <option key={seconds} value={seconds}>{t("{0} seconds", { 0: countFormat.format(seconds) })}</option>)}
+              </select>
+            </label>
+          </div>
+          <div className="settings-section">
+            <h3 className="settings-section-title">{t("Backup & tools")}</h3>
+            <div className="settings-actions-grid">
+              <button type="button" className="settings-action" onClick={() => { setSettingsOpen(false); setImportKind(null); setImportOpen(true); }}>
+                <Upload size={16} strokeWidth={1.9} aria-hidden="true" />{t("Import")}
+              </button>
+              <button type="button" className="settings-action" disabled={exporting || importing} onClick={() => { setSettingsOpen(false); setExportOpen(true); void exportAll(); }}>
+                <Download size={16} strokeWidth={1.9} aria-hidden="true" />{t("Export")}
+              </button>
+            </div>
+            <section className="backup-record" aria-label={t("Backup record on this device")}>
+              <strong>{t("Backup record on this device")}</strong>
+              {lastBackup ? <>
+                <p><time dateTime={lastBackup.at}>{formatTimestamp(lastBackup.at, editorDateFormat)}</time><br />
+                  {lastBackup.method === "file" ? t("ZIP file write completed") : t("ZIP generated; download started")}</p>
+                <p>{t("Notes")}: {countFormat.format(lastBackup.notes)} / {t("Attachments failed")}: {countFormat.format(lastBackup.attachmentsFailed)}</p>
+                {lastBackup.attachmentsFailed > 0 && <p className="error">{t("Some attachments could not be retrieved. This backup is incomplete.")}</p>}
+              </> : <p>{t("No record in this browser.")}</p>}
+              <small>{t("This does not confirm the file is still on your device. Check your downloads or save location.")}</small>
+              {backupRecordError && <p className="error">{t("Backup completed, but its date could not be saved in this browser.")}</p>}
+            </section>
+          </div>
           <div className="app-version">
             <strong>MyKeep</strong>
             <span aria-hidden="true">·</span>
