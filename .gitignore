@@ -1,9 +1,7 @@
 node_modules/
 dist/
-.wrangler/
-.wrangler-config/
+.cloudflare/
 .npm-cache/
-worker-configuration.d.ts
 .dev.vars
 .dev.vars.*
 !.dev.vars.example
