@@ -1,6 +1,7 @@
-# Copy to .dev.vars for local development (`wrangler dev`).
+# Copy to .dev.vars for local development (`cf dev`).
 # Store the SHA-256 hex digest of your password (never plain text).
 # Generate one with:
 #   node -e "console.log(require('crypto').createHash('sha256').update('your-password').digest('hex'))"
-# For production, run: npx wrangler secret put APP_PASSWORD
+# For production, run:
+#   npx cf workers secrets update APP_PASSWORD --worker mykeep --type secret_text --text <sha256-hex>
 APP_PASSWORD=4157e3bf204b81f79d2f06bbb6fbf1441aae039481b80e5f9e0d4d3ecb28e065
