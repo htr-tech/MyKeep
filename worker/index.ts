@@ -997,15 +997,21 @@ async function updateNote(id: string, request: Request, env: Env): Promise<Respo
   if (!await validCardImage(input, env, id)) return json({ error: "Check the card image." }, 400);
 
   const now = new Date(Math.max(Date.now(), Date.parse(current.updated_at) + 1)).toISOString();
+  // Pin/unpin (and archive/unarchive) are organizational flags, not content edits:
+  // preserve the note's updated_at while triggers still bump data_revision and sync_version.
+  const flagOnly = !!value && typeof value === "object" && !Array.isArray(value)
+    && ("pinned" in value || "archived" in value)
+    && Object.keys(value).every((key) => key === "pinned" || key === "archived" || key === "expected_updated_at");
+  const updatedAt = flagOnly ? current.updated_at : now;
   const results = await env.DB.batch([...relationStatements(id, input, env, true, false, current.updated_at), env.DB.prepare(
     "UPDATE notes SET title = ?, body = ?, url = ?, pinned = ?, archived = ?, color = ?, updated_at = ?, preview_title = ?, preview_description = ?, preview_image = ?, preview_hostname = ?, card_image = ? WHERE id = ? AND deleted_at IS NULL AND updated_at = ?",
-  ).bind(input.title, input.body, input.url, Number(input.pinned), Number(input.archived), input.color, now,
+  ).bind(input.title, input.body, input.url, Number(input.pinned), Number(input.archived), input.color, updatedAt,
     input.preview_title, input.preview_description, input.preview_image, input.preview_hostname, input.card_image, id, current.updated_at)]);
   if (!results[results.length - 1].meta.changes) return conflict();
   const row = await env.DB.prepare(`${SELECT_NOTE} WHERE id = ?`).bind(id).first<NoteRow>();
   if (!row) return json({ error: "Note not found." }, 404);
   // Do not acknowledge a later writer's version if it raced the response read.
-  return json({ note: { ...(await withRelations([row], env))[0], updated_at: now } });
+  return json({ note: { ...(await withRelations([row], env))[0], updated_at: updatedAt } });
 }
 
 async function moveToTrash(id: string, request: Request, env: Env): Promise<Response> {

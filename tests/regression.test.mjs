@@ -5,7 +5,7 @@ import { build } from 'esbuild';
 import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
 import { BlobWriter, BlobReader, ZipReader, TextWriter } from '@zip.js/zip.js';
 
-// Uses the project's existing Wrangler dependencies; no production bindings.
+// Uses explicit esbuild/miniflare dev dependencies; no production bindings.
 async function moduleFrom(path) {
   const result = await build({ entryPoints: [path], bundle: true, write: false, format: 'esm', platform: 'node', target: 'node24' });
   return import(`data:text/javascript;base64,${Buffer.from(`${result.outputFiles[0].text}\n//# sourceURL=mykeep-test-${path}\n`).toString('base64')}`);

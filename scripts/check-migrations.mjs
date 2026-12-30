@@ -6,10 +6,17 @@ import { promisify } from 'node:util';
 
 const run = promisify(execFile);
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const databaseName = 'mykeep';
+const databaseIdPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function unwrapResult(output) {
+  const response = JSON.parse(output);
+  return response && !Array.isArray(response) && Array.isArray(response.result) ? response.result : response;
+}
 
 export function verifyMigrations(expected, output) {
   let response;
-  try { response = JSON.parse(output); } catch {
+  try { response = unwrapResult(output); } catch {
     throw new Error('Could not read the production D1 migration list. Deployment stopped.');
   }
   if (!Array.isArray(response) || response.length !== 1 || response[0]?.success !== true
@@ -32,21 +39,37 @@ export function verifyMigrations(expected, output) {
   return applied.length;
 }
 
+function resolveDatabaseId(output) {
+  let databases;
+  try { databases = unwrapResult(output); } catch {
+    throw new Error('Could not resolve the production D1 database. Deployment stopped; no migration was applied.');
+  }
+  if (!Array.isArray(databases) || databases.length !== 1
+    || databases[0]?.name !== databaseName
+    || typeof databases[0]?.uuid !== 'string' || !databaseIdPattern.test(databases[0].uuid)) {
+    throw new Error('Could not resolve the production D1 database. Deployment stopped; no migration was applied.');
+  }
+  return databases[0].uuid;
+}
+
 export async function checkMigrations(execute = run, list = readdir) {
   const files = (await list(resolve(root, 'migrations'))).filter(name => name.endsWith('.sql')).sort();
+  const runCf = async args => {
+    let stdout;
+    try {
+      ({ stdout } = await execute(process.execPath, [resolve(root, 'node_modules/cf/bin/cf'), ...args], {
+        cwd: root, timeout: 60_000, maxBuffer: 1024 * 1024, windowsHide: true,
+        env: { ...process.env, CI: 'true' },
+      }));
+    } catch {
+      // Do not print CLI output which may contain account details or credentials.
+      throw new Error('Production D1 check failed (credentials, network, or migration table). Deployment stopped; no migration was applied.');
+    }
+    return stdout;
+  };
+  const databaseId = resolveDatabaseId(await runCf(['d1', 'list', '--name', databaseName, '--fields', 'uuid,name']));
   // SELECT only: never apply migrations or create the migrations table here.
-  let stdout;
-  try {
-    ({ stdout } = await execute(process.execPath, [
-      resolve(root, 'node_modules/wrangler/bin/wrangler.js'),
-      'd1', 'execute', 'DB', '--config', resolve(root, 'wrangler.jsonc'), '--remote',
-      '--command', 'SELECT name FROM d1_migrations ORDER BY name', '--json',
-    ], { cwd: root, timeout: 60_000, maxBuffer: 1024 * 1024, windowsHide: true,
-      env: { ...process.env, CI: 'true', WRANGLER_SEND_METRICS: 'false' } }));
-  } catch {
-    // Do not print CLI output which may contain account details or credentials.
-    throw new Error('Production D1 check failed (credentials, network, or migration table). Deployment stopped; no migration was applied.');
-  }
+  const stdout = await runCf(['d1', 'query', databaseId, '--sql', 'SELECT name FROM d1_migrations ORDER BY name']);
   const count = verifyMigrations(files, stdout);
   return `D1 check passed: all ${count} migrations match. No database changes were made.`;
 }
