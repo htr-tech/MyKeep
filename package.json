@@ -1,7 +1,7 @@
 {
   "name": "mykeep",
   "private": true,
-  "version": "0.2.0",
+  "version": "0.2.1",
   "type": "module",
   "scripts": {
     "test": "node --test tests/regression.test.mjs tests/idempotency.test.mjs tests/client-reliability.test.mjs tests/deployment.test.mjs tests/list-sync.test.mjs tests/query-performance.test.mjs",
