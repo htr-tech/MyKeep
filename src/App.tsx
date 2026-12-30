@@ -1019,7 +1019,9 @@ function MyKeep() {
         if (checkControllerRef.current === controller) checkControllerRef.current = null;
       }
     }
-    const interval = window.setInterval(() => { void checkForNewNotes(); }, autoRefreshSeconds * 1000);
+    const interval = window.setInterval(() => {
+      if (document.visibilityState === "visible") void checkForNewNotes();
+    }, autoRefreshSeconds * 1000);
     const onFocus = () => { void checkForNewNotes(); };
     const onVisibility = () => { if (document.visibilityState === "visible") void checkForNewNotes(); };
     window.addEventListener("focus", onFocus);
@@ -1208,6 +1210,7 @@ function MyKeep() {
       if (target && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))) return;
       if (draft || readingNote || settingsOpen || labelManagerOpen || importOpen || exportOpen || bulkLabelsOpen
         || viewerImageId || shortcutsOpen || !authReady) return;
+      if (event.shiftKey && event.key !== "?") return;
       if (event.key === ",") { event.preventDefault(); setSettingsOpen(true); }
       else if (event.key === "\\") { event.preventDefault(); toggleSidebar(); }
       else if (view === "trash") return;
