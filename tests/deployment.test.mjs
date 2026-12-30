@@ -75,7 +75,7 @@ test('network and auth failures stop the check without leaking CLI output', asyn
 
 test('supported deployment commands cannot reach Wrangler after a failed check', async () => {
   const pkg = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'));
-  assert.equal(pkg.scripts['deploy:checked'], 'npm run db:check && cf deploy --prebuilt');
+  assert.equal(pkg.scripts['deploy:checked'], 'node scripts/deploy-guard.mjs && npm run db:check && cf deploy --prebuilt');
   assert.equal(pkg.scripts.deploy, 'npm run build && npm run deploy:checked');
   assert.equal(pkg.scripts['deploy:dry'], 'npm run build && cf deploy --prebuilt --dry-run');
   for (const script of Object.values(pkg.scripts)) assert.equal(/\bwrangler\b/i.test(script), false);
