@@ -1,7 +1,9 @@
 import { Fragment, useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
-import { Check, Copy, Download } from "lucide-react";
+import { Check, Copy, Download, ExternalLink } from "lucide-react";
 import type { HLJSApi } from "highlight.js";
+import { HTML_BADGE_PATTERN, isDocumentUrl, parseHtmlBadge } from "./htmlBadge";
+import type { HtmlBadge } from "./htmlBadge";
 
 let hljsInstance: HLJSApi | null = null;
 let hljsPromise: Promise<HLJSApi> | null = null;
@@ -179,9 +181,57 @@ function safeLinkHref(raw: string): string | null {
   }
 }
 
-function renderInlineMarkdown(text: string): ReactNode[] {
-  const tokens = text.split(/(`[^`\n]+`|\[[^\]\n]+\]\([^)\s]+\)|\*\*[^*\n]+\*\*|__[^_\n]+__|~~[^~\n]+~~|\*[^*\n]+\*|_[^_\n]+_)/g);
+function safeMediaHref(raw: string): string | null {
+  return safeLinkHref(raw) ?? (raw.startsWith("/api/") && !raw.startsWith("//") ? raw : null);
+}
+
+function formatHref(href: string): string {
+  try {
+    const url = new URL(href);
+    const path = url.pathname === "/" ? "" : url.pathname.length > 32 ? `${url.pathname.slice(0, 31)}…` : url.pathname;
+    return `${url.host.replace(/^www\./, "")}${path}`;
+  } catch {
+    return href;
+  }
+}
+
+function renderAutoLinks(text: string): ReactNode[] {
+  const parts = text.split(/(https?:\/\/[^\s<>"')\]]+)/g);
+  return parts.map((part, index) => {
+    const trailing = part.match(/[.,;:!?]+$/)?.[0] ?? "";
+    const candidate = trailing ? part.slice(0, -trailing.length) : part;
+    const href = safeLinkHref(candidate);
+    if (href) return <Fragment key={index}><a className="md-link md-autolink" href={href} target="_blank" rel="noopener noreferrer" title={href}>{candidate}<ExternalLink size={11} strokeWidth={2} aria-hidden="true" /></a>{trailing}</Fragment>;
+    return <Fragment key={index}>{part}</Fragment>;
+  });
+}
+
+const INLINE_TOKENS = new RegExp(`(${HTML_BADGE_PATTERN.source}|!\\[[^\\]\\n]*\\]\\([^)\\s]+\\)|\`[^\`\\n]+\`|\\[[^\\]\\n]+\\]\\([^)\\s]+\\)|\\*\\*[^*\\n]+\\*\\*|__[^_\\n]+__|~~[^~\\n]+~~|\\*[^*\\n]+\\*|_[^_\\n]+_)`, "gi");
+
+function HtmlBadgeFrame({ badge }: { badge: HtmlBadge }) {
+  const frame = <iframe className="md-badge-frame" src={badge.src} title={badge.alt} width={badge.width} height={badge.height}
+    loading="lazy" scrolling="no" tabIndex={-1} referrerPolicy="no-referrer" />;
+  const safeHref = badge.href ? isDocumentUrl(badge.href) : null;
+  if (!safeHref) return <span className="md-badge">{frame}</span>;
+  return <a className="md-badge" href={safeHref} target="_blank" rel="noopener noreferrer" title={safeHref}>
+    {frame}<span className="md-badge-overlay" aria-hidden="true" />
+  </a>;
+}
+
+function renderInlineMarkdown(text: string, interactive = true): ReactNode[] {
+  const tokens = text.split(INLINE_TOKENS);
   return tokens.filter(Boolean).map((token, index) => {
+    if (token.startsWith("<")) {
+      const badge = parseHtmlBadge(token);
+      if (badge) return interactive ? <HtmlBadgeFrame key={index} badge={badge} /> : <Fragment key={index}>{badge.alt}</Fragment>;
+    }
+    if (token.startsWith("![") && token.includes("](") && token.endsWith(")")) {
+      const split = token.indexOf("](");
+      const alt = token.slice(2, split);
+      const src = safeMediaHref(token.slice(split + 2, -1));
+      if (interactive && src) return <img className="md-inline-image" src={src} alt={alt} loading="lazy" referrerPolicy="no-referrer" key={index} />;
+      return <Fragment key={index}>{alt}</Fragment>;
+    }
     if (token.startsWith("`") && token.endsWith("`") && token.length >= 2) {
       return <code className="inline-code" key={index}>{token.slice(1, -1)}</code>;
     }
@@ -190,19 +240,22 @@ function renderInlineMarkdown(text: string): ReactNode[] {
       const label = token.slice(1, split);
       const href = safeLinkHref(token.slice(split + 2, -1));
       if (href) {
-        return <a key={index} href={href} target="_blank" rel="noopener noreferrer">{label}</a>;
+        if (!interactive) return <Fragment key={index}>{label} ({formatHref(href)})</Fragment>;
+        return <a className="md-link" key={index} href={href} target="_blank" rel="noopener noreferrer" title={href}>
+          {renderInlineMarkdown(label)}<span className="md-link-url">{formatHref(href)}</span><ExternalLink size={11} strokeWidth={2} aria-hidden="true" />
+        </a>;
       }
     }
     if ((token.startsWith("**") && token.endsWith("**")) || (token.startsWith("__") && token.endsWith("__"))) {
-      return <strong key={index}>{renderInlineMarkdown(token.slice(2, -2))}</strong>;
+      return <strong key={index}>{renderInlineMarkdown(token.slice(2, -2), interactive)}</strong>;
     }
     if (token.startsWith("~~") && token.endsWith("~~")) {
-      return <del key={index}>{renderInlineMarkdown(token.slice(2, -2))}</del>;
+      return <del key={index}>{renderInlineMarkdown(token.slice(2, -2), interactive)}</del>;
     }
     if ((token.startsWith("*") && token.endsWith("*")) || (token.startsWith("_") && token.endsWith("_"))) {
-      return <em key={index}>{renderInlineMarkdown(token.slice(1, -1))}</em>;
+      return <em key={index}>{renderInlineMarkdown(token.slice(1, -1), interactive)}</em>;
     }
-    return <Fragment key={index}>{token}</Fragment>;
+    return <Fragment key={index}>{interactive ? renderAutoLinks(token) : token}</Fragment>;
   });
 }
 
@@ -224,12 +277,30 @@ function MarkdownText({ text }: { text: string }) {
       continue;
     }
 
+    const badge = parseHtmlBadge(line.trim());
+    if (badge) {
+      blocks.push(<HtmlBadgeFrame key={blocks.length} badge={badge} />);
+      index += 1;
+      continue;
+    }
+
     const heading = /^(#{1,4})\s+(.+)$/.exec(line);
     if (heading) {
       const level = heading[1].length;
       const content = renderInlineMarkdown(heading[2]);
       const Tag = level === 1 ? "h3" : level === 2 ? "h4" : level === 3 ? "h5" : "h6";
       blocks.push(<Tag className={`md-h md-h${level}`} key={blocks.length}>{content}</Tag>);
+      index += 1;
+      continue;
+    }
+
+    const image = /^!\[([^\]\n]*)\]\(([^)\s]+)\)$/.exec(line.trim());
+    if (image) {
+      const src = safeMediaHref(image[2]);
+      if (src) blocks.push(<figure className="md-figure" key={blocks.length}>
+        <img className="md-image" src={src} alt={image[1]} loading="lazy" referrerPolicy="no-referrer" />
+        {image[1] && <figcaption>{image[1]}</figcaption>}
+      </figure>);
       index += 1;
       continue;
     }
@@ -292,15 +363,20 @@ function MarkdownText({ text }: { text: string }) {
 }
 
 function renderCardMarkdown(text: string): ReactNode[] {
-  return text.split("\n").map((line, index) => {
-    const prefix = index > 0 ? "\n" : "";
-    if (/^\s*(?:-{3,}|\*{3,}|_{3,})\s*$/.test(line)) return <Fragment key={index}>{prefix}</Fragment>;
-    const heading = /^#{1,4}\s+(.+)$/.exec(line);
-    if (heading) return <Fragment key={index}>{prefix}<strong>{renderInlineMarkdown(heading[1])}</strong></Fragment>;
-    if (/^\s*>\s?/.test(line)) return <Fragment key={index}>{prefix}<em>{renderInlineMarkdown(line.replace(/^\s*>\s?/, ""))}</em></Fragment>;
-    if (/^\s*[-*+]\s+/.test(line)) return <Fragment key={index}>{prefix}• {renderInlineMarkdown(line.replace(/^\s*[-*+]\s+/, ""))}</Fragment>;
-    return <Fragment key={index}>{prefix}{renderInlineMarkdown(line)}</Fragment>;
+  const lines = text.split("\n").map((line) => line.trim()).filter(Boolean).slice(0, 4);
+  const result: ReactNode[] = [];
+  lines.forEach((line, index) => {
+    if (/^(?:-{3,}|\*{3,}|_{3,})$/.test(line) || /^!\[[^\]\n]*\]\([^)\s]+\)$/.test(line)) return;
+    const prefix = index > 0 && result.length > 0 ? " " : "";
+    const clean = line.replace(HTML_BADGE_PATTERN, (snippet) => parseHtmlBadge(snippet)?.alt ?? "")
+      .replace(/!\[([^\]\n]*)\]\([^)\s]+\)/g, "$1");
+    const heading = /^#{1,4}\s+(.+)$/.exec(clean);
+    if (heading) { result.push(<Fragment key={index}>{prefix}<strong>{renderInlineMarkdown(heading[1], false)}</strong></Fragment>); return; }
+    if (/^>\s?/.test(clean)) { result.push(<Fragment key={index}>{prefix}<em>{renderInlineMarkdown(clean.replace(/^>\s?/, ""), false)}</em></Fragment>); return; }
+    if (/^[-*+]\s+/.test(clean)) { result.push(<Fragment key={index}>{result.length > 0 && <br />}• {renderInlineMarkdown(clean.replace(/^[-*+]\s+/, ""), false)}</Fragment>); return; }
+    result.push(<Fragment key={index}>{prefix}{renderInlineMarkdown(clean, false)}</Fragment>);
   });
+  return result;
 }
 
 export default function NoteBody({ text, variant = "reader" }: { text: string; variant?: "reader" | "card" }) {
@@ -318,7 +394,7 @@ export default function NoteBody({ text, variant = "reader" }: { text: string; v
     return <span className="note-body card-note-body">
       {segments.map((segment, index) => segment.type === "text"
         ? <span className="note-text" key={index}>{renderCardMarkdown(segment.value)}</span>
-        : <code className="hljs inline-code" key={index} dangerouslySetInnerHTML={{ __html: highlight(segment.code, segment.language, hljs).html }} />)}
+        : null)}
     </span>;
   }
   return <div className="note-body">

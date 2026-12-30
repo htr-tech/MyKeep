@@ -1,4 +1,5 @@
 import type { Note } from "./types";
+import { isDocumentUrl, replaceHtmlBadgesWithLinks } from "./htmlBadge";
 
 export interface LinkPreview {
   title: string;
@@ -14,6 +15,36 @@ function meaningfulTitle(preview: LinkPreview): boolean {
   const normalizedHost = hostname.toLowerCase().replace(/^www\./, "").replace(/\.$/, "");
   const genericVideoTitles = ["youtube", "youtube.com", "instagram", "instagram.com", "dailymotion", "dailymotion.com"];
   return !!title && normalizedTitle !== normalizedHost && !genericVideoTitles.includes(normalizedTitle);
+}
+
+export function extractBodyUrls(body: string): string[] {
+  const withoutEmbeds = replaceHtmlBadgesWithLinks(body).replace(/!\[[^\]\n]*\]\([^)\s]+\)/g, " ");
+  const matches = withoutEmbeds.matchAll(/\[[^\]\n]*\]\((https?:\/\/[^\s)]+)\)|https?:\/\/[^\s<>"')\]]+/g);
+  const urls: string[] = [];
+  for (const match of matches) {
+    const raw = match[1] ?? match[0];
+    const trimmed = raw.replace(/[.,;:!?]+$/, "");
+    const normalized = isDocumentUrl(trimmed);
+    if (normalized && !urls.includes(normalized)) urls.push(normalized);
+  }
+  return urls;
+}
+
+export function youtubeVideoId(raw: string): string | null {
+  try {
+    const url = new URL(raw);
+    const host = url.hostname.toLowerCase().replace(/^www\./, "");
+    let id = "";
+    if (host === "youtu.be") id = url.pathname.split("/").filter(Boolean)[0] ?? "";
+    else if (["youtube.com", "m.youtube.com", "music.youtube.com", "youtube-nocookie.com"].includes(host)) {
+      const parts = url.pathname.split("/").filter(Boolean);
+      if (parts[0] === "watch") id = url.searchParams.get("v") ?? "";
+      else if (["shorts", "live", "embed", "v"].includes(parts[0] ?? "")) id = parts[1] ?? "";
+    }
+    return /^[A-Za-z0-9_-]{6,32}$/.test(id) ? id : null;
+  } catch {
+    return null;
+  }
 }
 
 export function displayLinkTitle(preview: LinkPreview, noteTitle: string): string {
