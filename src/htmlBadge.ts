@@ -19,10 +19,10 @@ function readAttributes(source: string): Record<string, string> {
   return attrs;
 }
 
-function toPixels(raw: string | undefined): number | null {
+function toPixels(raw: string | undefined, max: number): number | null {
   if (!raw) return null;
   const match = /^(\d+(?:\.\d+)?)\s*(?:px)?$/i.exec(raw.trim());
-  return match ? Math.max(1, Math.round(Number(match[1]))) : null;
+  return match ? Math.min(max, Math.max(1, Math.round(Number(match[1])))) : null;
 }
 
 export function parseHtmlBadge(raw: string): HtmlBadge | null {
@@ -33,11 +33,11 @@ export function parseHtmlBadge(raw: string): HtmlBadge | null {
   const image = readAttributes(wrapped ? wrapped[2] : standalone![1]);
   const src = image.src?.trim() ?? "";
   if (!/^(https?:\/\/|\/api\/)/i.test(src)) return null;
-  const height = toPixels(image.height) ?? 39;
-  const width = toPixels(image.width) ?? Math.round(height * (184 / 39));
+  const height = toPixels(image.height, 600) ?? 39;
+  const width = toPixels(image.width, 600) ?? Math.min(600, Math.round(height * (184 / 39)));
   const anchor = wrapped ? readAttributes(wrapped[1]) : null;
   const href = anchor?.href?.trim() || null;
-  return { src, href, alt: image.alt?.trim() || "Embedded button", width, height };
+  return { src, href, alt: (image.alt?.trim() || "Embedded button").slice(0, 200), width, height };
 }
 
 export function isDocumentUrl(raw: string): string | null {
